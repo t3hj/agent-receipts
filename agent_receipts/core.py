@@ -536,6 +536,17 @@ def _is_int(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _has_surrogate(value) -> bool:
+    if isinstance(value, str):
+        return any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+    if isinstance(value, dict):
+        return any(_has_surrogate(k) or _has_surrogate(v)
+                   for k, v in value.items())
+    if isinstance(value, list):
+        return any(_has_surrogate(item) for item in value)
+    return False
+
+
 def _shape_problems(receipt: dict, index: int) -> list[str]:
     """Fields a receipt must carry before its hash means anything.
 
@@ -544,6 +555,12 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
     and summary/list crashed on the missing fields.
     """
     problems = []
+    # A lone surrogate (JSON "\ud800") crashed receipt_hash
+    # encoding instead of failing verification: no strict
+    # parser or UTF-8 reader can read that receipt back.
+    if _has_surrogate(receipt):
+        problems.append(
+            f"receipt {index}: text holds a lone surrogate")
 
     def bad(field):
         problems.append(f"receipt {index}: {field} is missing or the wrong type")
@@ -615,7 +632,7 @@ def _chain_problems(receipts: list[dict]) -> list[str]:
             problems.append(f"receipt {i}: index is {r.get('index')}")
         if r.get("prev_hash") != prev:
             problems.append(f"receipt {i}: prev_hash does not match previous receipt")
-        if r.get("hash") != receipt_hash(r):
+        if not _has_surrogate(r) and r.get("hash") != receipt_hash(r):
             problems.append(f"receipt {i}: hash mismatch (tampered or corrupted)")
         if isinstance(r.get("hash"), str):
             prev = r["hash"]
@@ -632,6 +649,9 @@ def record(root: Path, *, title: str, summary: str = "",
     # silently truncated to an integer nobody reported.
     if not isinstance(title, str) or not title.strip():
         raise ValueError("title must be a non-empty string")
+    if _has_surrogate([title, summary, approver, actor,
+                       tests, urls, claims, unverified]):
+        raise ValueError("receipt text holds a lone surrogate")
     if not redact(title).strip():
         # A title of invisible characters passed the strip
         # check, redacted to blank, and record() wrote a

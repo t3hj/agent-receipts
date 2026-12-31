@@ -584,6 +584,22 @@ class Round30LedgerAndSummaryTests(unittest.TestCase):
                 record(root, title="one")
 
 
+class TestSurrogateReceipts(unittest.TestCase):
+    def test_surrogate_text_fails_cleanly_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record(root, title="ok")
+            path = ledger_path(root)
+            obj = json.loads(path.read_text().splitlines()[0])
+            obj["title"] = "bad\ud800title"
+            path.write_text(json.dumps(obj) + "\n")
+            ok, problems = verify(root)
+            self.assertFalse(ok)
+            self.assertTrue(any("surrogate" in p for p in problems))
+            with self.assertRaises(ValueError):
+                record(root, title="x\ud800")
+
+
 class TestShortCredentialNames(unittest.TestCase):
     def test_pin_cvv_and_code_keys_redact(self):
         for text in ("pin=9876", "pin: 9876", "card_pin=9876",
