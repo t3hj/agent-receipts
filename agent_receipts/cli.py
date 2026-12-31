@@ -82,17 +82,21 @@ def _main(argv: list[str] | None = None) -> int:
             print(f"FAIL: {problem}", file=sys.stderr)
         return 1
 
-    if args.command == "summary":
-        receipts = read_receipts(root)
-        if not receipts:
-            print("No receipts yet.", file=sys.stderr)
+    if args.command in ("summary", "list"):
+        # A summary of a ledger that does not verify would dress up
+        # tampered or malformed receipts as proof. Refuse, cleanly.
+        ok, problems = verify(root)
+        if not ok:
+            for problem in problems:
+                print(f"FAIL: {problem}", file=sys.stderr)
             return 1
-        print(markdown_summary(receipts[-1]), end="")
-        return 0
-
-    if args.command == "list":
-        for r in read_receipts(root):
-            print(f"#{r['index']} {r['timestamp']} {r['title']} [{r['hash'][:12]}]")
+        receipts = read_receipts(root)
+        if args.command == "summary":
+            print(markdown_summary(receipts[-1]), end="")
+        else:
+            for r in receipts:
+                print(f"#{r['index']} {r['timestamp']} {r['title']} "
+                      f"[{r['hash'][:12]}]")
         return 0
 
     return 2

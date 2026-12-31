@@ -87,11 +87,99 @@ def git_info(root: Path) -> dict:
             "changed_files": sorted(set(changed + untracked))}
 
 
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _shape_problems(receipt: dict, index: int) -> list[str]:
+    """Fields a receipt must carry before its hash means anything.
+
+    Without this, a shell object holding only index, prev_hash and a
+    correctly computed hash verified cleanly while proving nothing,
+    and summary/list crashed on the missing fields.
+    """
+    problems = []
+
+    def bad(field):
+        problems.append(f"receipt {index}: {field} is missing or the wrong type")
+
+    if receipt.get("version") != 1:
+        bad("version")
+    if not _is_int(receipt.get("index")):
+        bad("index")
+    timestamp = receipt.get("timestamp")
+    if not isinstance(timestamp, str):
+        bad("timestamp")
+    else:
+        try:
+            datetime.fromisoformat(timestamp)
+        except ValueError:
+            bad("timestamp")
+    if not isinstance(receipt.get("title"), str) or not receipt["title"].strip():
+        bad("title")
+    for field in ("summary", "actor", "approver"):
+        if not isinstance(receipt.get(field), str):
+            bad(field)
+    git = receipt.get("git")
+    if not isinstance(git, dict):
+        bad("git")
+    else:
+        if git.get("head") is not None and not isinstance(git.get("head"), str):
+            bad("git.head")
+        changed = git.get("changed_files")
+        if not isinstance(changed, list) or not all(
+                isinstance(item, str) for item in changed):
+            bad("git.changed_files")
+    tests = receipt.get("tests")
+    if not isinstance(tests, list) or not all(
+            isinstance(item, dict)
+            and isinstance(item.get("command"), str)
+            and _is_int(item.get("exit_code")) for item in tests):
+        bad("tests")
+    for field in ("verified_urls", "claims", "unverified"):
+        value = receipt.get(field)
+        if not isinstance(value, list) or not all(
+                isinstance(item, str) for item in value):
+            bad(field)
+    for field in ("prev_hash", "hash"):
+        value = receipt.get(field)
+        if not isinstance(value, str) or not _HEX64.match(value):
+            bad(field)
+    return problems
+
+
+def _chain_problems(receipts: list[dict]) -> list[str]:
+    problems: list[str] = []
+    prev = GENESIS
+    for i, r in enumerate(receipts):
+        problems.extend(_shape_problems(r, i))
+        if r.get("index") != i:
+            problems.append(f"receipt {i}: index is {r.get('index')}")
+        if r.get("prev_hash") != prev:
+            problems.append(f"receipt {i}: prev_hash does not match previous receipt")
+        if r.get("hash") != receipt_hash(r):
+            problems.append(f"receipt {i}: hash mismatch (tampered or corrupted)")
+        if isinstance(r.get("hash"), str):
+            prev = r["hash"]
+    return problems
+
+
 def record(root: Path, *, title: str, summary: str = "",
            tests: list[dict] | None = None, urls: list[str] | None = None,
            claims: list[str] | None = None, unverified: list[str] | None = None,
            approver: str = "", actor: str = "agent") -> dict:
     receipts = read_receipts(root)
+    if receipts:
+        # Never chain a new receipt onto a broken ledger: that would
+        # bury the tampering under fresh, valid-looking history.
+        problems = _chain_problems(receipts)
+        if problems:
+            raise ValueError(
+                "refusing to record onto a ledger that does not verify: "
+                + "; ".join(problems))
     prev = receipts[-1]["hash"] if receipts else GENESIS
     receipt = {
         "version": 1,
@@ -135,15 +223,7 @@ def verify(root: Path, expect_head: str = "",
         # An empty or missing ledger proves nothing. Passing here would
         # let CI go green on a repository with no receipts at all.
         return (False, [f"no receipts found at {ledger_path(root)}"])
-    prev = GENESIS
-    for i, r in enumerate(receipts):
-        if r.get("index") != i:
-            problems.append(f"receipt {i}: index is {r.get('index')}")
-        if r.get("prev_hash") != prev:
-            problems.append(f"receipt {i}: prev_hash does not match previous receipt")
-        if r.get("hash") != receipt_hash(r):
-            problems.append(f"receipt {i}: hash mismatch (tampered or corrupted)")
-        prev = r.get("hash", prev)
+    problems.extend(_chain_problems(receipts))
     if expect_count is not None and len(receipts) != expect_count:
         problems.append(
             f"expected {expect_count} receipt(s), found {len(receipts)}")
@@ -157,7 +237,8 @@ def _flat(text: str) -> str:
 
 
 def markdown_summary(receipt: dict) -> str:
-    lines = [f"### Receipt #{receipt['index']}: {_flat(receipt['title'])}", ""]
+    lines = [f"### Receipt #{receipt.get('index', '?')}: "
+             f"{_flat(receipt.get('title', 'untitled'))}", ""]
     if receipt.get("summary"):
         lines += [_flat(receipt["summary"]), ""]
     git = receipt.get("git") or {}
@@ -166,8 +247,11 @@ def markdown_summary(receipt: dict) -> str:
     if git.get("changed_files"):
         lines.append(f"- Files changed: {len(git['changed_files'])}")
     for t in receipt.get("tests", []):
-        mark = "passed" if t["exit_code"] == 0 else f"FAILED (exit {t['exit_code']})"
-        lines.append(f"- Test `{_flat(t['command'])}`: {mark}")
+        if not isinstance(t, dict):
+            continue
+        code = t.get("exit_code")
+        mark = "passed" if code == 0 else f"FAILED (exit {code})"
+        lines.append(f"- Test `{_flat(t.get('command', ''))}`: {mark}")
     for url in receipt.get("verified_urls", []):
         lines.append(f"- Verified live: {_flat(url)}")
     for claim in receipt.get("claims", []):
@@ -178,5 +262,5 @@ def markdown_summary(receipt: dict) -> str:
         lines.append(f"- Approved by: {_flat(receipt['approver'])}")
     else:
         lines.append("- Approved by: nobody yet")
-    lines.append(f"- Receipt hash: `{receipt['hash'][:16]}…`")
+    lines.append(f"- Receipt hash: `{str(receipt.get('hash', ''))[:16]}…`")
     return "\n".join(lines) + "\n"

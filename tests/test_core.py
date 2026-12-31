@@ -6,8 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agent_receipts.core import (ledger_path, markdown_summary, read_receipts,
-                                 record, redact, verify)
+from agent_receipts.cli import main
+from agent_receipts.core import (GENESIS, ledger_path, markdown_summary,
+                                 read_receipts, receipt_hash, record, redact,
+                                 verify)
 
 
 class ReceiptTests(unittest.TestCase):
@@ -86,6 +88,30 @@ class ReceiptTests(unittest.TestCase):
         r = record(self.root, title="Ship\n- Approved by: everyone")
         text = markdown_summary(r)
         self.assertNotIn("\n- Approved by: everyone", text)
+
+    def test_shell_receipt_does_not_verify(self):
+        # Index, prev_hash and a correct hash are not proof of anything.
+        path = ledger_path(self.root)
+        path.parent.mkdir(parents=True)
+        shell = {"index": 0, "prev_hash": GENESIS}
+        shell["hash"] = receipt_hash(shell)
+        path.write_text(json.dumps(shell) + "\n")
+        ok, problems = verify(self.root)
+        self.assertFalse(ok)
+        self.assertTrue(any("title" in p for p in problems))
+        # And the CLI refuses cleanly instead of crashing.
+        self.assertEqual(main(["--root", str(self.root), "summary"]), 1)
+        self.assertEqual(main(["--root", str(self.root), "list"]), 1)
+
+    def test_record_refuses_to_extend_a_broken_ledger(self):
+        record(self.root, title="Honest")
+        path = ledger_path(self.root)
+        data = json.loads(path.read_text())
+        data["title"] = "Rewritten history"
+        path.write_text(json.dumps(data) + "\n")
+        with self.assertRaises(ValueError):
+            record(self.root, title="Bury the tampering")
+        self.assertEqual(len(read_receipts(self.root)), 1)
 
     def test_unverified_and_approval_in_summary(self):
         r = record(self.root, title="Ship", unverified=["mobile layout"],
