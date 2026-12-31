@@ -1,11 +1,22 @@
 name: Verify Agent Receipts
 description: Verify the receipt ledger and print the latest receipt summary
 author: Tehj Patel
+branding:
+  icon: check-circle
+  color: green
 inputs:
   root:
     description: Repository root containing .agent-receipts/
     required: false
     default: "."
+  expect-head:
+    description: Head hash recorded elsewhere; catches deletion of the newest receipts
+    required: false
+    default: ""
+  expect-count:
+    description: Receipt count recorded elsewhere
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -16,13 +27,21 @@ runs:
       shell: bash
       env:
         PYTHONPATH: ${{ github.action_path }}
-      run: python -m agent_receipts --root "${{ inputs.root }}" verify
+        INPUT_ROOT: ${{ inputs.root }}
+        INPUT_EXPECT_HEAD: ${{ inputs.expect-head }}
+        INPUT_EXPECT_COUNT: ${{ inputs.expect-count }}
+      run: |
+        args=(--root "$INPUT_ROOT" verify)
+        if [ -n "$INPUT_EXPECT_HEAD" ]; then
+          args+=(--expect-head "$INPUT_EXPECT_HEAD")
+        fi
+        if [ -n "$INPUT_EXPECT_COUNT" ]; then
+          args+=(--expect-count "$INPUT_EXPECT_COUNT")
+        fi
+        python -m agent_receipts "${args[@]}"
     - name: Latest receipt summary
       shell: bash
       env:
         PYTHONPATH: ${{ github.action_path }}
-      run: python -m agent_receipts --root "${{ inputs.root }}" summary >> "$GITHUB_STEP_SUMMARY" || true
-
-branding:
-  icon: shield
-  color: green
+        INPUT_ROOT: ${{ inputs.root }}
+      run: python -m agent_receipts --root "$INPUT_ROOT" summary >> "$GITHUB_STEP_SUMMARY"
