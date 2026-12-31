@@ -609,6 +609,19 @@ class TestShortCredentialNames(unittest.TestCase):
                      "token is abcdef123456"):
             self.assertNotIn("abcdef123456", redact(text), text)
 
+    def test_labelled_bank_and_identity_numbers_redact(self):
+        for text, secret in (
+                ("sort code 20-00-00 account 12345678", "20-00-00"),
+                ("account number 12345678", "12345678"),
+                ("routing number 021000021", "021000021"),
+                ("ssn 123-45-6789", "123-45-6789"),
+                ("NI AB123456C", "AB123456C"),
+                ("AB 12 34 56 C", "AB 12 34 56 C")):
+            self.assertNotIn(secret, redact(text), text)
+        # Unlabelled numbers are order ids, kept readable.
+        self.assertEqual(redact("order 12345678 shipped"),
+                         "order 12345678 shipped")
+
 
 if __name__ == "__main__":
     unittest.main()

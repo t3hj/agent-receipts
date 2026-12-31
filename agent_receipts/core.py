@@ -245,7 +245,30 @@ def _redact_payment(text: str) -> str:
         return "[redacted]" if int(numeric) % 97 == 1 \
             else match.group(0)
 
-    return _IBAN.sub(iban, _CARD.sub(card, text))
+    out = _IBAN.sub(iban, _CARD.sub(card, text))
+    # Labelled bank/identity numbers are payment credentials
+    # too: a sort code with its account number, a National
+    # Insurance number and an SSN all walked past the card
+    # and IBAN checks. Label-gated (the NI shape alone is
+    # distinctive enough bare) so order ids stay readable.
+    out = re.sub(
+        r"(?i)\b(sort[ -]?code\s*[:#]?\s*)\d{2}[- ]\d{2}[- ]\d{2}\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b(account\s*(?:number|no\.?|#)?\s*[:#]?\s*)\d{8}\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b(routing\s*(?:number|no\.?)?\s*[:#]?\s*)\d{9}\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b(?:ssn|social security(?: number)?)\s*[:#]?\s*"
+        r"\d{3}[- ]\d{2}[- ]\d{4}\b",
+        "[redacted]", out)
+    out = re.sub(
+        r"(?i)\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?"
+        r"\d{2} ?\d{2} ?[A-D]\b",
+        "[redacted]", out)
+    return out
 
 
 def redact(text: str) -> str:
