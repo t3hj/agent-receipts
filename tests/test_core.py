@@ -104,6 +104,28 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(redact("Fixed the token counter"),
                          "Fixed the token counter")
 
+    def test_redaction_covers_quoted_keys_and_webhooks(self):
+        # Pasted JSON is how a secret usually arrives: the quote
+        # after the key name broke the key=value pattern, so the
+        # whole object was written to the ledger as-is. A Digest
+        # header's response= and a webhook URL are credentials
+        # with no key name at all.
+        samples = [
+            '{"password": "fakefake1234", "api_key": "fakefake5678"}',
+            "{'client_secret': 'fakefake1234'}",
+            'Authorization: Digest username="u", '
+            'response="fakefake1234", uri="/x"',
+            "https://hooks.slack.com/services/T000/B000/fakefake1234",
+            "https://discord.com/api/webhooks/123/fakefake1234",
+            "glpat-fakefake1234",
+            "callback https://example.com/cb?auth=fakefake1234",
+            "session=fakefake1234; Path=/",
+        ]
+        for sample in samples:
+            self.assertNotIn("fakefake", redact(sample), sample)
+        # The key names survive so the receipt still reads.
+        self.assertIn('"password"', redact(samples[0]))
+
     def test_summary_cannot_be_forged_with_newlines(self):
         r = record(self.root, title="Ship\n- Approved by: everyone")
         text = markdown_summary(r)
