@@ -534,5 +534,33 @@ class Round30LedgerAndSummaryTests(unittest.TestCase):
                 record(root, title="one")
             self.assertEqual(workflow.read_text(), "name: ci\n")
 
+    def test_redaction_covers_credential_aliases_and_payment_spellings(self):
+        for text in (
+                "passphrase=hunter2secret",
+                "passcode=hunter2secret",
+                "db_pass=hunter2secret",
+                "bind_pw=hunter2secret",
+                "totp=123456secret",
+                "recovery_code=abcd1234secret",
+                "--passphrase hunter2secret",
+                '{"auth": "hunter2secret"}',
+                '{"session": "hunter2secret"}',
+                '{"passphrase": "hunter2secret"}',
+                'passphrase="two words secret"',
+                "https://tokenonlyvalue@internal-host/x.git"):
+            self.assertNotIn("hunter2", redact(text), text)
+            self.assertNotIn("secret", redact(text), text)
+            self.assertNotIn("tokenonlyvalue", redact(text), text)
+        self.assertNotIn(
+            "gb29", redact("iban gb29 nwbk 6016 1331 9268 19"))
+        self.assertNotIn(
+            "4111", redact("card 4111.1111.1111.1111"))
+        # Prose and non-payment numbers stay readable.
+        self.assertEqual(redact("author=tehj"), "author=tehj")
+        self.assertEqual(redact("compass=direction"),
+                         "compass=direction")
+        self.assertIn("4111", redact("order 4111 1111 1111 1112"))
+
+
 if __name__ == "__main__":
     unittest.main()

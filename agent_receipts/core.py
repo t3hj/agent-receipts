@@ -25,7 +25,16 @@ _SECRET_PATTERNS = [
     # compound keys such as aws_secret_access_key or client_secret.
     re.compile(r"(?i)[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
                r"private[_-]?key|secret|token|password|passwd|pwd|"
-               r"assertion)[A-Za-z0-9_-]*\s*[:=]\s*\S+"),
+               # passphrase/passcode/totp and recovery codes
+               # are the same credential under another name:
+               # every one leaked verbatim, quoted or not.
+               r"passphrase|passcode|totp|recovery[_-]?code|"
+               r"backup[_-]?code|assertion)"
+               r"[A-Za-z0-9_-]*\s*[:=]\s*\S+"),
+    # db_pass=, bind_pw=, user_pw=: the short suffix forms
+    # every config file uses, past a pattern that only knew
+    # the long names.
+    re.compile(r"(?i)[A-Za-z0-9_-]*[_-](?:pass|pw)\s*[:=]\s*\S+"),
     re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
     # Provider tokens whose prefix is the only label they carry:
@@ -74,7 +83,11 @@ _SECRET_PATTERNS = [
 # Any scheme, not just http: a database or queue connection string
 # (postgres://user:pass@host, redis://:pass@host) carries the same
 # password and was written to the ledger in full.
-_URL_CREDENTIALS = re.compile(r"([a-z][a-z0-9+.-]*://)[^/@\s:]*:[^/@\s]+@", re.I)
+# Userinfo with no password is still a credential when it is
+# a token (https://TOKEN@host); the colon form only caught
+# user:password. A bare username in a URL is not worth
+# keeping against that.
+_URL_CREDENTIALS = re.compile(r"([a-z][a-z0-9+.-]*://)[^/@\s]+@", re.I)
 # Sensitive query parameters, including the short-lived code in a
 # sign-in callback URL. Fragment parameters count too: an OAuth
 # implicit-flow callback carries #access_token=... after the
@@ -112,7 +125,10 @@ _BASIC = re.compile(
 _QUOTED_SECRET = re.compile(
     r"""(?i)(["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
-    r"""credentials?|signing[_-]?key|otp)"""
+    # {"auth": ...}, {"session": ...} and {"passphrase": ...}
+    # leaked while their unquoted forms redacted.
+    r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""set-cookie|passphrase|passcode|totp)"""
     # An escaped quote inside the value ended the match
     # early and left the rest of the secret in the ledger:
     # {"password": "a\"bsecret"} kept bsecret.
@@ -141,14 +157,15 @@ _PASSPHRASE = re.compile(
     r"(?i)\b((?:password|passwd|passphrase|pwd)\s*:\s*)[^\r\n]+")
 _QUOTED_VALUE = re.compile(
     r"""(?i)([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
-    r"""private[_-]?key|secret|token|password|passwd|pwd|assertion)"""
+    r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
+    r"""passphrase|passcode|auth|session|cookie)"""
     r"""[A-Za-z0-9_-]*\s*[:=]\s*)(["'])[^"']*\2""")
 # Secrets on a command line, recorded verbatim as a test
 # command: --password value, curl -u user:pass, sshpass -p
 # value, mysql -pvalue. None carries the key=value shape.
 _CLI_SECRET = re.compile(
-    r"(?i)(--[a-z0-9-]*?(?:password|passwd|token|api[-_]?key|"
-    r"secret|credential)[a-z0-9-]*(?:=|\s+))\S+"
+    r"(?i)(--[a-z0-9-]*?(?:password|passwd|passphrase|passcode|"
+    r"token|api[-_]?key|secret|credential)[a-z0-9-]*(?:=|\s+))\S+"
     # --auth value, whole flag only (--author is prose).
     r"|(--auth(?:=|\s+))\S+"
     r"|((?<!\S)(?:-u|--user)(?:=|\s+)[^\s:]+:)\S+"
@@ -167,9 +184,15 @@ _CLI_SECRET = re.compile(
     r"|(\bpassword\s+is\s+)\S+")
 
 
-_CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
+# Dotted groups are how cards are typed into notes
+# (4111.1111.1111.1111); the Luhn gate keeps order ids.
+_CARD = re.compile(r"\b(?:\d[ .-]?){12,18}\d\b")
+# IBANs are case-insensitive identifiers: the lowercase
+# form walked past an uppercase-only pattern. The mod-97
+# gate keeps ordinary words readable.
 _IBAN = re.compile(
-    r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b")
+    r"\b[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]{4}){2,7}"
+    r"(?:[ ]?[A-Za-z0-9]{1,3})?\b")
 
 
 def _redact_payment(text: str) -> str:
