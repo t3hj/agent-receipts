@@ -562,5 +562,27 @@ class Round30LedgerAndSummaryTests(unittest.TestCase):
         self.assertIn("4111", redact("order 4111 1111 1111 1112"))
 
 
+    def test_record_refuses_a_title_that_redacts_to_blank(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(ValueError):
+                record(root, title="\u200b\u200b")
+            self.assertFalse(
+                (root / ".agent-receipts").exists())
+
+    def test_ledger_parent_file_is_refused_cleanly(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".agent-receipts").write_text("not a dir")
+            with self.assertRaises(ValueError):
+                record(root, title="one")
+
+
 if __name__ == "__main__":
     unittest.main()

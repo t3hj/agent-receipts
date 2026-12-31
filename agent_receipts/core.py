@@ -314,6 +314,12 @@ def check_ledger_path(root: Path) -> Path:
     # appending receipts rewrote the workflow file the
     # ledger was linked to. A FIFO or device at the ledger
     # path blocked or swallowed the append instead.
+    if path.parent.exists() and not path.parent.is_dir():
+        # mkdir then raised FileExistsError past every
+        # ValueError handler the CLI and callers rely on.
+        raise ValueError(
+            f"refusing to use a ledger directory that is not "
+            f"a directory: {path.parent}")
     if path.exists() or path.is_symlink():
         if not path.is_file():
             raise ValueError(
@@ -534,6 +540,11 @@ def record(root: Path, *, title: str, summary: str = "",
     # one character per entry), or a fractional/boolean exit code
     # silently truncated to an integer nobody reported.
     if not isinstance(title, str) or not title.strip():
+        raise ValueError("title must be a non-empty string")
+    if not redact(title).strip():
+        # A title of invisible characters passed the strip
+        # check, redacted to blank, and record() wrote a
+        # receipt its own verify() then rejected.
         raise ValueError("title must be a non-empty string")
     for field, value in (("summary", summary), ("approver", approver),
                          ("actor", actor)):
