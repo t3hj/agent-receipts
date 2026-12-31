@@ -327,5 +327,29 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(len(read_receipts(self.root)), 2)
 
 
+    def test_ledger_symlink_out_of_the_repo_is_refused(self):
+        # A symlinked ledger appended receipt JSON to whatever
+        # file it pointed at; a broken one created that file.
+        import os
+
+        if not hasattr(os, "symlink"):
+            self.skipTest("no symlinks")
+        with tempfile.TemporaryDirectory() as outside:
+            victim = Path(outside) / "workflow.yml"
+            victim.write_text("")
+            path = ledger_path(self.root)
+            path.parent.mkdir(parents=True)
+            path.symlink_to(victim)
+            with self.assertRaises(ValueError):
+                record(self.root, title="x")
+            self.assertEqual(victim.read_text(), "")
+            self.assertFalse(verify(self.root)[0])
+            path.unlink()
+            path.symlink_to(Path(outside) / "created.yml")
+            with self.assertRaises(ValueError):
+                record(self.root, title="x")
+            self.assertFalse((Path(outside) / "created.yml").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

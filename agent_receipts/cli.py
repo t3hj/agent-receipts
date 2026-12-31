@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .core import (_flat, ledger_path, markdown_summary, read_receipts,
+from .core import (_flat, check_ledger_path, markdown_summary,
+                   read_receipts,
                    record, verify)
 
 
@@ -58,7 +59,7 @@ def _main(argv: list[str] | None = None) -> int:
     root = Path(args.root).resolve()
 
     if args.command == "init":
-        path = ledger_path(root)
+        path = check_ledger_path(root)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch(exist_ok=True)
         print(f"Ledger ready at {path}")

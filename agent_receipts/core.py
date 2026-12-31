@@ -123,6 +123,27 @@ def ledger_path(root: Path) -> Path:
     return root / LEDGER_DIR / LEDGER_FILE
 
 
+def check_ledger_path(root: Path) -> Path:
+    """The ledger path, refusing a symlink out of the root.
+
+    A checked-out repo can carry .agent-receipts as a symlink
+    to somewhere else entirely: recording then appended
+    receipt JSON to that file (a workflow, a config), and a
+    broken symlink created it. The ledger lives in the repo
+    or it does not live at all."""
+    path = ledger_path(root)
+    root_resolved = Path(root).resolve()
+    for candidate in (path.parent, path):
+        if candidate.is_symlink():
+            resolved = candidate.resolve()
+            if resolved != root_resolved \
+                    and root_resolved not in resolved.parents:
+                raise ValueError(
+                    f"refusing to use a ledger symlink that "
+                    f"points outside the repository: {candidate}")
+    return path
+
+
 @contextmanager
 def _ledger_append(root: Path):
     """The ledger open for append, exclusively locked.
@@ -133,7 +154,7 @@ def _ledger_append(root: Path):
     exactly the parallel use it is built for. The lock is on
     the ledger file itself, so no lock file pollutes the
     working tree or the changed-files list."""
-    path = ledger_path(root)
+    path = check_ledger_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = path.open("a+b")
     try:
@@ -152,11 +173,11 @@ def _ledger_append(root: Path):
 
 
 def read_receipts(root: Path) -> list[dict]:
-    path = ledger_path(root)
+    path = check_ledger_path(root)
     if not path.exists():
         return []
     receipts = []
-    for number, line in enumerate(path.read_text().splitlines(), start=1):
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
         def _no_duplicates(pairs):
