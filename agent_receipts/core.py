@@ -287,6 +287,18 @@ def check_ledger_path(root: Path) -> Path:
             raise ValueError(
                 f"refusing to use a ledger symlink that "
                 f"points elsewhere: {candidate}")
+    # A hard link is the same trick without the symlink:
+    # appending receipts rewrote the workflow file the
+    # ledger was linked to. A FIFO or device at the ledger
+    # path blocked or swallowed the append instead.
+    if path.exists() or path.is_symlink():
+        if not path.is_file():
+            raise ValueError(
+                f"refusing to use a ledger that is not a "
+                f"regular file: {path}")
+        if path.stat().st_nlink > 1:
+            raise ValueError(
+                f"refusing to use a hard-linked ledger: {path}")
     return path
 
 
@@ -631,7 +643,10 @@ def _flat(text: str) -> str:
 
 
 def markdown_summary(receipt: dict) -> str:
-    lines = [f"### Receipt #{receipt.get('index', '?')}: "
+    # Index and hash are flattened like every other field:
+    # a hand-built dict carrying a newline in either forged
+    # extra headings in the summary a reviewer reads.
+    lines = [f"### Receipt #{_flat(receipt.get('index', '?'))}: "
              f"{_flat(receipt.get('title', 'untitled'))}", ""]
     if receipt.get("summary"):
         lines += [_flat(receipt["summary"]), ""]
@@ -647,7 +662,8 @@ def markdown_summary(receipt: dict) -> str:
         if not isinstance(t, dict):
             continue
         code = t.get("exit_code")
-        mark = "passed" if code == 0 else f"FAILED (exit {code})"
+        mark = "passed" if code == 0 else \
+            f"FAILED (exit {_flat(code)})"
         lines.append(f"- Test `{_flat(t.get('command', ''))}`: {mark}")
     for url in receipt.get("verified_urls", []):
         lines.append(f"- Verified live: {_flat(url)}")
@@ -659,5 +675,6 @@ def markdown_summary(receipt: dict) -> str:
         lines.append(f"- Approved by: {_flat(receipt['approver'])}")
     else:
         lines.append("- Approved by: nobody yet")
-    lines.append(f"- Receipt hash: `{str(receipt.get('hash', ''))[:16]}…`")
+    lines.append(
+        f"- Receipt hash: `{_flat(str(receipt.get('hash', ''))[:16])}…`")
     return "\n".join(lines) + "\n"

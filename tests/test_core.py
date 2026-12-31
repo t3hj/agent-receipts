@@ -508,5 +508,31 @@ class Round30RedactionTests(unittest.TestCase):
 
         self.assertEqual(redact("author=tehj"), "author=tehj")
 
+class Round30LedgerAndSummaryTests(unittest.TestCase):
+    def test_summary_index_and_hash_cannot_forge_lines(self):
+        summary = markdown_summary({
+            "index": "1\n# Forged", "title": "T",
+            "hash": "a\n# Forged",
+            "tests": [{"command": "pytest",
+                       "exit_code": "1\n# Forged"}],
+        })
+        self.assertNotIn("\n# Forged", summary)
+
+    def test_hard_linked_ledger_is_refused(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workflow = root / "workflow.yml"
+            workflow.write_text("name: ci\n")
+            ledger = root / ".agent-receipts"
+            ledger.mkdir()
+            os.link(workflow, ledger / "receipts.jsonl")
+            with self.assertRaises(ValueError):
+                record(root, title="one")
+            self.assertEqual(workflow.read_text(), "name: ci\n")
+
 if __name__ == "__main__":
     unittest.main()
