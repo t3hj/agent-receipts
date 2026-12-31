@@ -16,10 +16,15 @@ hash-chained local ledger you can commit alongside your code.
 Deterministic. Local-first. No model calls, no cloud account, no
 telemetry, nothing uploaded.
 
+Status: early. The package is version 0.1.0 (alpha) and is not on
+PyPI; the GitHub Action is published under the moving `v1` major tag.
+Expect the receipt format to stay readable, but pin a version (below)
+if you need a build that cannot change under you.
+
 ## Install
 
 ```bash
-pip install "git+https://github.com/t3hj/agent-receipts.git"
+pip install "git+https://github.com/t3hj/agent-receipts.git@v0.1.0"
 ```
 
 Or clone and run it in place — Python 3.10+, standard library only,
@@ -76,6 +81,11 @@ Full example: [examples/dogfood-summary.md](examples/dogfood-summary.md).
 - SHA-256 hash chained to the previous receipt
 
 Likely secrets and email addresses are redacted before writing.
+Redaction is best effort, not a guarantee — a secret with no
+recognisable label can slip through, so do not paste credentials
+into a receipt in the first place. Recording also refuses to extend
+a ledger that no longer verifies, so tampering cannot be buried
+under fresh receipts.
 
 ## GitHub Action
 
@@ -84,17 +94,29 @@ Likely secrets and email addresses are redacted before writing.
 - uses: t3hj/agent-receipts@v1
 ```
 
-Verifies the chain in CI and adds the latest receipt summary to the
-job summary. A tampered, malformed or empty ledger fails the build —
-no receipts means no proof, so it never passes vacuously. To catch
-deletion of the newest receipts, anchor the tail with a head hash or
-count recorded somewhere else:
+Verifies the chain in CI and, when verification passes, adds the
+latest receipt summary to the job summary. A tampered, malformed or
+empty ledger fails the build — no receipts means no proof, so it
+never passes vacuously. To catch deletion of the newest receipts,
+anchor the tail with a head hash or count recorded somewhere else:
 
 ```yaml
 - uses: t3hj/agent-receipts@v1
   with:
     expect-count: "12"
 ```
+
+| Input | Default | What it does |
+|---|---|---|
+| `root` | `.` | Repository root containing `.agent-receipts/` |
+| `expect-head` | *(none)* | Full head hash recorded elsewhere; catches deletion of the newest receipts |
+| `expect-count` | *(none)* | Receipt count recorded elsewhere |
+
+`v1` is a moving major tag, as is normal for Marketplace actions.
+For an immutable build, pin the full commit SHA of a release instead
+of `@v1`. Check the inputs above against the version you pin: an
+input a pinned version does not know is only a warning in the log,
+so an anchor can silently do nothing on an old pin.
 
 ## Threat model
 
