@@ -55,8 +55,15 @@ _SECRET_PATTERNS = [
     # auth=, credential=, signing_key= and otp= all leaked
     # verbatim. Whole key names only, so author= stays prose.
     re.compile(r"(?i)\b(?:auth|credentials?|signing[_-]?key|"
-               r"encryption[_-]?key|master[_-]?key|otp|"
-               r"session[_-]?key|cookie)\s*[:=]\s*\S+"),
+               r"encryption[_-]?key|decryption[_-]?key|"
+               r"master[_-]?key|otp|session[_-]?key|cookie|"
+               # Azure AccountKey/SharedAccessSignature, a
+               # bare signature/sig/jwt and consumer/HMAC keys
+               # are the same credential under those names.
+               r"account[_-]?key|shared[_-]?access[_-]?"
+               r"(?:key|signature)|signature|sig|jwt|"
+               r"consumer[_-]?key|hmac(?:[_-]?key)?)"
+               r"\s*[:=]\s*\S+"),
     # A card PIN/CVV and the one-time codes are credentials
     # with short names: pin=, cvv=, security_code=,
     # verification_code=, 2fa_code= and auth_code= all
@@ -153,6 +160,23 @@ _COOKIE = re.compile(
     r"(?i)\b(cookie\s*:\s*)[^\r\n]+|\b(sessionid|session_id|session|"
     r"csrftoken|connect\.sid)=[^\s;]+")
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=]{8,}")
+# A numeric JSON value under a secret key ({"pin": 1234})
+# and an XML element (<password>...</password>) carry the
+# same credential with no quotes for _QUOTED_SECRET to read.
+_NUMERIC_SECRET = re.compile(
+    r"""(?i)(["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""private[_-]?key|secret|token|password|passwd|pwd|"""
+    r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"""
+    r"""auth[_-]?code|passphrase|passcode|totp)"""
+    r"""[A-Za-z0-9_-]*["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
+_XML_SECRET = re.compile(
+    r"(?i)(<([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
+    r"private[_-]?key|secret|token|password|passwd|pwd|"
+    r"credentials?|signing[_-]?key|otp|auth|session|cookie|"
+    r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
+    r"auth[_-]?code|passphrase|passcode|totp)"
+    r"[A-Za-z0-9_-]*)\s*>)[^<]*(</\2\s*>)")
 # PGP says PRIVATE KEY BLOCK, and a truncated paste has no END
 # line at all; both left the key material in the ledger. A
 # BEGIN marker with no END redacts to the end of the text —
@@ -195,12 +219,19 @@ _CLI_SECRET = re.compile(
     r"|(\b[A-Za-z0-9_]*_(?:secret|token|password|passwd|"
     r"api_key)[A-Za-z0-9_]*\s*(?:[:=]\s*)?)\S+"
     r"|(\blogin\s+\S+\s+password\s+)\S+"
-    r"|(\bpassword\s+is\s+)\S+"
+    # A passphrase sentence is several words: taking one
+    # word left "horse battery" of "correct horse battery".
+    r"|(\b(?:password|passphrase)\s+is\s+)[^\r\n]+"
+    r"|(\b(?:pin|otp|cvv2?|cvc|passcode|"
+    r"verification code|security code|auth code|"
+    r"2fa code|one[- ]time code)\s+is\s+)\S+"
+    r"|(\b(?:seed phrase|recovery phrase|mnemonic)"
+    r"\s*(?:is\s+|[:=]\s*))[^\r\n]+"
     # "the secret is ...", "api key is ..." and friends:
     # only the password spelling of the sentence was read.
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
-    r"client[_ -]?secret)\s+is\s+)\S+"
+    r"client[_ -]?secret)\s+is\s+)[^\r\n]+"
     # The spaced key with a colon: "access key: ..." had
     # neither the key=value shape nor the sentence form.
     r"|(\b(?:api key|access key|private key|signing key|"
@@ -294,6 +325,8 @@ def redact(text: str) -> str:
         and not 0x2066 <= ord(char) <= 0x2069
         and not 0xE0000 <= ord(char) <= 0xE007F)
     out = _QUOTED_SECRET.sub(r"\1[redacted]\2", text)
+    out = _NUMERIC_SECRET.sub(r"\1[redacted]", out)
+    out = _XML_SECRET.sub(r"\1[redacted]\3", out)
     out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
     out = _PASSPHRASE.sub(r"\1[redacted]", out)
     out = _CLI_SECRET.sub(

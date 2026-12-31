@@ -609,6 +609,25 @@ class TestShortCredentialNames(unittest.TestCase):
                      "token is abcdef123456"):
             self.assertNotIn("abcdef123456", redact(text), text)
 
+    def test_numeric_json_xml_and_sentence_forms_redact(self):
+        for text, secret in (
+                ('{"pin": 9876}', "9876"),
+                ('{"password": 123456}', "123456"),
+                ("<password>hunter2secret</password>",
+                 "hunter2secret"),
+                ("<apiKey>abcdef123456</apiKey>", "abcdef123456"),
+                ("pin is 9876", "9876"),
+                ("otp is 123456", "123456"),
+                ("verification code is 445566", "445566"),
+                ("my password is correct horse battery",
+                 "horse battery"),
+                ("seed phrase: alpha bravo charlie", "bravo"),
+                ("AccountKey=abcdef123456==;EndpointSuffix=x",
+                 "abcdef123456"),
+                ("signature=abcdef123456", "abcdef123456"),
+                ("jwt=abcdef123456", "abcdef123456")):
+            self.assertNotIn(secret, redact(text), text)
+
     def test_labelled_bank_and_identity_numbers_redact(self):
         for text, secret in (
                 ("sort code 20-00-00 account 12345678", "20-00-00"),
