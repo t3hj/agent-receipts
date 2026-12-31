@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -119,6 +121,34 @@ def receipt_hash(receipt: dict) -> str:
 
 def ledger_path(root: Path) -> Path:
     return root / LEDGER_DIR / LEDGER_FILE
+
+
+@contextmanager
+def _ledger_append(root: Path):
+    """The ledger open for append, exclusively locked.
+
+    Two agents recording at once both read the same tail and
+    appended receipts with the same index and prev_hash: the
+    ledger this tool exists to keep verifiable broke under
+    exactly the parallel use it is built for. The lock is on
+    the ledger file itself, so no lock file pollutes the
+    working tree or the changed-files list."""
+    path = ledger_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = path.open("a+b")
+    try:
+        try:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        except ImportError:  # Windows
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        yield handle
+    finally:
+        handle.close()
 
 
 def read_receipts(root: Path) -> list[dict]:
@@ -296,42 +326,53 @@ def record(root: Path, *, title: str, summary: str = "",
             raise ValueError(
                 "tests must be a list of {command, exit_code} with an "
                 "integer exit_code")
-    receipts = read_receipts(root)
-    if receipts:
-        # Never chain a new receipt onto a broken ledger: that would
-        # bury the tampering under fresh, valid-looking history.
-        problems = _chain_problems(receipts)
-        if problems:
-            raise ValueError(
-                "refusing to record onto a ledger that does not verify: "
-                + "; ".join(problems))
-    prev = receipts[-1]["hash"] if receipts else GENESIS
-    git = git_info(root)
-    git["changed_files"] = [redact(name) for name in git["changed_files"]]
-    receipt = {
-        "version": 1,
-        "index": len(receipts),
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "title": redact(title),
-        "summary": redact(summary),
-        "actor": redact(actor),
-        "approver": redact(approver),
-        # A filename is recorded text too: a changed file named
-        # after the token it holds was the one field written to
-        # the ledger unredacted (see git above).
-        "git": git,
-        "tests": [{"command": redact(t["command"]), "exit_code": t["exit_code"]}
-                  for t in (tests or [])],
-        "verified_urls": [redact(u) for u in (urls or [])],
-        "claims": [redact(c) for c in (claims or [])],
-        "unverified": [redact(u) for u in (unverified or [])],
-        "prev_hash": prev,
-    }
-    receipt["hash"] = receipt_hash(receipt)
-    path = ledger_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as fh:
-        fh.write(canonical(receipt) + "\n")
+    with _ledger_append(root) as handle:
+        receipts = read_receipts(root)
+        if receipts:
+            # Never chain a new receipt onto a broken ledger: that would
+            # bury the tampering under fresh, valid-looking history.
+            problems = _chain_problems(receipts)
+            if problems:
+                raise ValueError(
+                    "refusing to record onto a ledger that does not verify: "
+                    + "; ".join(problems))
+        prev = receipts[-1]["hash"] if receipts else GENESIS
+        git = git_info(root)
+        git["changed_files"] = [redact(name) for name in git["changed_files"]]
+        receipt = {
+            "version": 1,
+            "index": len(receipts),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "title": redact(title),
+            "summary": redact(summary),
+            "actor": redact(actor),
+            "approver": redact(approver),
+            # A filename is recorded text too: a changed file named
+            # after the token it holds was the one field written to
+            # the ledger unredacted (see git above).
+            "git": git,
+            "tests": [{"command": redact(t["command"]), "exit_code": t["exit_code"]}
+                      for t in (tests or [])],
+            "verified_urls": [redact(u) for u in (urls or [])],
+            "claims": [redact(c) for c in (claims or [])],
+            "unverified": [redact(u) for u in (unverified or [])],
+            "prev_hash": prev,
+        }
+        receipt["hash"] = receipt_hash(receipt)
+        # A ledger whose last line lost its newline (an editor,
+        # a truncated copy) verified clean, then the next
+        # append concatenated two receipts onto one line and
+        # broke both.
+        handle.seek(0, os.SEEK_END)
+        if handle.tell():
+            handle.seek(-1, os.SEEK_END)
+            separator = "" if handle.read(1) == b"\n" else "\n"
+            handle.seek(0, os.SEEK_END)
+        else:
+            separator = ""
+        handle.write((separator + canonical(receipt) + "\n").encode("utf-8"))
+        handle.flush()
+        os.fsync(handle.fileno())
     return receipt
 
 

@@ -290,5 +290,42 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(read_receipts(self.root), [])
 
 
+    def test_concurrent_records_keep_the_chain(self):
+        # Four agents recording at once all read the same tail
+        # and appended index 0 four times.
+        import threading
+        import time
+        from unittest.mock import patch
+
+        import agent_receipts.core as core
+
+        def slow_git(root):
+            time.sleep(0.05)
+            return {"head": None, "changed_files": []}
+
+        with patch.object(core, "git_info", slow_git):
+            threads = [threading.Thread(
+                target=record, args=(self.root,),
+                kwargs={"title": "t%d" % i}) for i in range(4)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        ok, problems = verify(self.root)
+        self.assertTrue(ok, problems)
+        self.assertEqual(
+            [r["index"] for r in read_receipts(self.root)], [0, 1, 2, 3])
+
+    def test_append_after_missing_final_newline(self):
+        record(self.root, title="one")
+        path = ledger_path(self.root)
+        path.write_bytes(path.read_bytes().rstrip(b"\n"))
+        self.assertTrue(verify(self.root)[0])
+        record(self.root, title="two")
+        ok, problems = verify(self.root)
+        self.assertTrue(ok, problems)
+        self.assertEqual(len(read_receipts(self.root)), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
