@@ -390,7 +390,19 @@ class ReceiptTests(unittest.TestCase):
             "curl -u admin:SECRETVAL https://example.com",
             "mysql -pSECRETVAL db",
             "sshpass -p SECRETVAL ssh host",
+            "sshpass -p 'SECRETVAL bravoSECRET' ssh host",
+            "docker login -p \"SECRETVAL bravoSECRET\" registry",
+            "curl -u admin:'SECRETVAL bravoSECRET' https://x",
             "docker login --password SECRETVAL",
+            "pwd is SECRETVAL",
+            "passwd is SECRETVAL",
+            "the password for the database is SECRETVAL",
+            "the password to the db is SECRETVAL",
+            "verification code: SECRETVAL",
+            '<password type="text">SECRETVAL</password>',
+            "<x:password>SECRETVAL</x:password>",
+            "<password><![CDATA[SECRETVAL]]></password>",
+            '<password value="SECRETVAL"/>',
             "X-Auth: SECRETVAL",
             "Authentication: SECRETVAL",
             "https://example.com/cb?refresh=SECRETVAL&x=1",
@@ -401,6 +413,14 @@ class ReceiptTests(unittest.TestCase):
         for sample in samples:
             cleaned = redact(sample)
             self.assertNotIn("SECRET", cleaned, sample)
+        # Spaced one-time codes keep no group behind.
+        for sample in ("verification code: 123 456",
+                       "otp: 123 456", "pin: 1 2 3 4",
+                       "security code is 987 654"):
+            cleaned = redact(sample)
+            self.assertNotIn("456", cleaned, sample)
+            self.assertNotIn("654", cleaned, sample)
+            self.assertNotIn("2 3 4", cleaned, sample)
         # Ordinary commands keep their shape.
         self.assertEqual(redact("sudo -u postgres psql"),
                          "sudo -u postgres psql")

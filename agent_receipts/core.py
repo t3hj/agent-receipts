@@ -171,12 +171,27 @@ _NUMERIC_SECRET = re.compile(
     r"""auth[_-]?code|passphrase|passcode|totp)"""
     r"""[A-Za-z0-9_-]*["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
 _XML_SECRET = re.compile(
-    r"(?i)(<([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
+    # Attributes, a namespace prefix and a CDATA body are
+    # the same element: <password type="text">, <x:password>
+    # and <password><![CDATA[...]]> all leaked verbatim.
+    r"(?i)(<([A-Za-z0-9_-]+:)?([A-Za-z0-9_-]*"
+    r"(?:api[_-]?key|access[_-]?key|"
     r"private[_-]?key|secret|token|password|passwd|pwd|"
     r"credentials?|signing[_-]?key|otp|auth|session|cookie|"
     r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
     r"auth[_-]?code|passphrase|passcode|totp)"
-    r"[A-Za-z0-9_-]*)\s*>)[^<]*(</\2\s*>)")
+    r"[A-Za-z0-9_-]*)(?:\s[^>]*)?>)"
+    r"(?:<!\[CDATA\[.*?\]\]>|[^<]*)"
+    r"(</(?:[A-Za-z0-9_-]+:)?\3\s*>)", re.S)
+# A self-closing element carries it in the value attribute:
+# <password value="..."/> has no body to redact.
+_XML_VALUE_SECRET = re.compile(
+    r"""(?i)(<(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_-]*"""
+    r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
+    r"""token|password|passwd|pwd|credentials?|signing[_-]?key|"""
+    r"""otp|auth|session|cookie|pin|cvv2?|cvc|passphrase|"""
+    r"""passcode|totp)[A-Za-z0-9_-]*\s[^>]*?\bvalue\s*=\s*)"""
+    r"""(?:"[^"]*"|'[^']*')""")
 # PGP says PRIVATE KEY BLOCK, and a truncated paste has no END
 # line at all; both left the key material in the ledger. A
 # BEGIN marker with no END redacts to the end of the text —
@@ -206,12 +221,18 @@ _CLI_SECRET = re.compile(
     r"token|api[-_]?key|secret|credential)[a-z0-9-]*(?:=|\s+))\S+"
     # --auth value, whole flag only (--author is prose).
     r"|(--auth(?:=|\s+))\S+"
-    r"|((?<!\S)(?:-u|--user)(?:=|\s+)[^\s:]+:)\S+"
-    r"|(\bsshpass\b(?:\s+-\w+)*\s+-p\s*)\S+"
-    r"|(\b(?:mysql|mariadb)\b[^\r\n]*?\s-p)(?=\S)\S+"
+    # A quoted value is several words: -p 'two words' kept
+    # "words" under a \S+ match.
+    r"|((?<!\S)(?:-u|--user)(?:=|\s+)[^\s:]+:)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bsshpass\b(?:\s+-\w+)*\s+-p\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:mysql|mariadb)\b[^\r\n]*?\s-p)(?=\S)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     # docker/podman login -p value: --password was covered,
     # the short flag every tutorial uses was not.
-    r"|(\b(?:docker|podman|nerdctl)\s+login\b[^\r\n]*?\s-p\s*)\S+"
+    r"|(\b(?:docker|podman|nerdctl)\s+login\b[^\r\n]*?\s-p\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     # A compound key name followed by its value, space
     # separated: "aws configure set aws_secret_access_key
     # wJalr..." and a .netrc "machine h login u password x"
@@ -221,7 +242,11 @@ _CLI_SECRET = re.compile(
     r"|(\blogin\s+\S+\s+password\s+)\S+"
     # A passphrase sentence is several words: taking one
     # word left "horse battery" of "correct horse battery".
-    r"|(\b(?:password|passphrase)\s+is\s+)[^\r\n]+"
+    # pwd/passwd are the same sentence, and "the password
+    # for the database is ..." names its owner first.
+    r"|(\b(?:password|passphrase|pwd|passwd)\s+is\s+)[^\r\n]+"
+    r"|(\b(?:password|passphrase)\s+(?:for|to)\s+"
+    r"[^=\r\n]{1,60}?\s+is\s+)[^\r\n]+"
     r"|(\b(?:pin|otp|cvv2?|cvc|passcode|"
     r"verification code|security code|auth code|"
     r"2fa code|one[- ]time code)\s+is\s+)\S+"
@@ -237,6 +262,16 @@ _CLI_SECRET = re.compile(
     r"|(\b(?:api key|access key|private key|signing key|"
     r"client secret)\s*[:=]\s*)\S+")
 
+
+# A labelled one-time code, however it is spaced: the
+# colon form ("verification code: 123456") had neither the
+# key=value shape nor the "is" sentence, and a spaced code
+# ("otp: 123 456", "pin: 1 2 3 4") kept every group after
+# the first under a \S+ match.
+_CODE_LABEL = re.compile(
+    r"(?i)\b((?:(?:verification|security|auth|2fa|mfa|login|"
+    r"one[- ]time) code|otp|pin|cvv2?|cvc|passcode)"
+    r"\s*(?:is|:|=)\s*)(?:\d(?:[ ]?\d){2,}|\S+)")
 
 # Dotted/underscored groups are how cards are typed into
 # notes (4111.1111.1111.1111, 4111_1111_...); the Luhn
@@ -338,7 +373,9 @@ def redact(text: str) -> str:
         and not 0xE0000 <= ord(char) <= 0xE007F)
     out = _QUOTED_SECRET.sub(r"\1[redacted]\2", text)
     out = _NUMERIC_SECRET.sub(r"\1[redacted]", out)
-    out = _XML_SECRET.sub(r"\1[redacted]\3", out)
+    out = _XML_SECRET.sub(r"\1[redacted]\4", out)
+    out = _XML_VALUE_SECRET.sub(r"\1[redacted]", out)
+    out = _CODE_LABEL.sub(r"\1[redacted]", out)
     out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
     out = _PASSPHRASE.sub(r"\1[redacted]", out)
     out = _CLI_SECRET.sub(
