@@ -375,5 +375,33 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(redact("mysql -p db"), "mysql -p db")
 
 
+    def test_git_info_reads_staged_and_quoted_names(self):
+        # In a repository with no commit yet, staged files were
+        # missed, an untracked directory collapsed to its name,
+        # and a non-ASCII filename arrived C-quoted.
+        from agent_receipts.core import git_info
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.root,
+                                  capture_output=True)
+
+        if git("init", "-q").returncode != 0:
+            self.skipTest("git unavailable")
+        (self.root / "staged file.txt").write_text("x")
+        (self.root / "uni-é.txt").write_text("x")
+        (self.root / "newdir").mkdir()
+        (self.root / "newdir" / "a.txt").write_text("x")
+        git("add", "staged file.txt")
+        self.assertEqual(
+            git_info(self.root)["changed_files"],
+            ["newdir/a.txt", "staged file.txt", "uni-é.txt"])
+        # The ledger does not list itself as a changed file.
+        record(self.root, title="one")
+        record(self.root, title="two")
+        self.assertNotIn(".agent-receipts/receipts.jsonl",
+                         read_receipts(self.root)[1]["git"]
+                         ["changed_files"])
+
+
 if __name__ == "__main__":
     unittest.main()

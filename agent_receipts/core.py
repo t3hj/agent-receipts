@@ -245,16 +245,41 @@ def git_info(root: Path) -> dict:
     def run(*args: str) -> str:
         try:
             r = subprocess.run(["git", *args], cwd=root, capture_output=True,
-                               text=True, timeout=10)
-            return r.stdout.strip() if r.returncode == 0 else ""
+                               text=True, encoding="utf-8",
+                               errors="replace", timeout=10)
+            return r.stdout if r.returncode == 0 else ""
         except (OSError, subprocess.TimeoutExpired):
             return ""
-    head = run("rev-parse", "HEAD")
-    changed = run("diff", "--name-only", "HEAD").splitlines() if head else []
-    status = run("status", "--porcelain").splitlines()
-    untracked = [line[3:] for line in status if line.startswith("?? ")]
+    head = run("rev-parse", "HEAD").strip()
+    changed = run("diff", "--name-only", "-z", "HEAD").split("\0") \
+        if head else []
+    # Porcelain -z: paths arrive raw, not C-quoted. The plain
+    # form recorded "uni-\303\251.txt" for a file named
+    # uni-é.txt, collapsed an untracked directory to "newdir/",
+    # and — with no HEAD yet — missed every staged file in a
+    # new repository, because only untracked rows were read.
+    entries = run("status", "--porcelain", "-z",
+                  "--untracked-files=all").split("\0")
+    status_paths = []
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        status_paths.append(entry[3:])
+        if entry[0] in "RC" or entry[1] in "RC":
+            # A rename/copy carries its source path as the
+            # next NUL-separated field.
+            if index < len(entries) and entries[index]:
+                status_paths.append(entries[index])
+            index += 1
+    ledger = f"{LEDGER_DIR}/{LEDGER_FILE}"
+    names = {name for name in changed + status_paths
+             if name and name != ledger
+             and not name.endswith("/" + ledger)}
     return {"head": head or None,
-            "changed_files": sorted(set(changed + untracked))}
+            "changed_files": sorted(names)}
 
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
