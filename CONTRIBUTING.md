@@ -32,5 +32,6 @@ python -m agent_receipts record --title "Your change" \
 - No new runtime dependencies without a strong reason.
 - Receipts must stay honest: failed tests recorded as failed,
   unverified work listed as unverified.
-- Security issues: please open an issue describing the threat model
-  gap rather than a proof-of-concept against someone else's repo.
+- Security issues: follow [SECURITY.md](SECURITY.md) — report
+  privately, never with a proof-of-concept against someone else's
+  repo.
