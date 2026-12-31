@@ -211,6 +211,30 @@ class ReceiptTests(unittest.TestCase):
         self.assertIn("postgres://", redact(samples[0]))
 
 
+    def test_redaction_covers_any_auth_scheme_and_key_blocks(self):
+        samples = [
+            "Authorization: ApiKey SECRETKEY123",
+            "Authorization: SSWS SECRETKEY123",
+            'Authorization: Hawk id="x", mac="SECRET MAC"',
+            "Proxy-Authorization: Basic SECRETKEY123",
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----\n"
+            "SECRETKEYMATERIAL\n"
+            "-----END PGP PRIVATE KEY BLOCK-----",
+            "-----BEGIN PRIVATE KEY-----\nSECRETKEYMATERIAL",
+            "https://app.example/cb#access_token=SECRETTOKEN123&s=x",
+            "https://example.com/path;jsessionid=SECRETVAL123",
+            "slack xapp-1-A0-123456-abcdefSECRET",
+            "Bearer abcDEF123+xyz/SECRET=",
+            "client_assertion=SECRETVAL123",
+        ]
+        for sample in samples:
+            cleaned = redact(sample)
+            for leaked in ("SECRETKEY123", "SECRET MAC",
+                           "SECRETKEYMATERIAL", "SECRETTOKEN123",
+                           "SECRETVAL123", "abcdefSECRET",
+                           "xyz/SECRET", "SECRETVAL123"):
+                self.assertNotIn(leaked, cleaned, sample)
+
     def test_record_refuses_input_verify_would_reject(self):
         for kwargs in ({"title": "   "}, {"title": None},
                        {"title": "x", "urls": "https://example.com"},

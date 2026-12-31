@@ -22,14 +22,14 @@ _SECRET_PATTERNS = [
     # key=value / key: value where the key names a secret, including
     # compound keys such as aws_secret_access_key or client_secret.
     re.compile(r"(?i)[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
-               r"private[_-]?key|secret|token|password|passwd|pwd)"
-               r"[A-Za-z0-9_-]*\s*[:=]\s*\S+"),
+               r"private[_-]?key|secret|token|password|passwd|pwd|"
+               r"assertion)[A-Za-z0-9_-]*\s*[:=]\s*\S+"),
     re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
     # Provider tokens whose prefix is the only label they carry:
     # a bare GitLab/npm/Hugging Face/PyPI token pasted into a
     # summary has no key name for the pattern above to match.
-    re.compile(r"\b(?:glpat-|npm_|hf_|pypi-|dop_v1_|shpat_|whsec_|"
+    re.compile(r"\b(?:glpat-|npm_|hf_|pypi-|dop_v1_|shpat_|whsec_|xapp-|"
                r"rk_(?:live|test)_)[A-Za-z0-9_\-]{8,}\b"),
     # Webhook URLs are credentials in path form: anyone holding
     # the URL can post as the integration.
@@ -46,34 +46,43 @@ _SECRET_PATTERNS = [
 # password and was written to the ledger in full.
 _URL_CREDENTIALS = re.compile(r"([a-z][a-z0-9+.-]*://)[^/@\s:]*:[^/@\s]+@", re.I)
 # Sensitive query parameters, including the short-lived code in a
-# sign-in callback URL.
+# sign-in callback URL. Fragment parameters count too: an OAuth
+# implicit-flow callback carries #access_token=... after the
+# hash, and a servlet session rides as ;jsessionid=... in the
+# path. Both walked past a pattern that only knew ? and &.
 _URL_QUERY_SECRET = re.compile(
-    r"(?i)([?&](?:code|access_token|refresh_token|id_token|api_key|"
+    r"(?i)([?&#;](?:code|access_token|refresh_token|id_token|api_key|"
     r"api-key|apikey|auth|key|client_secret|private_key|"
     r"token|secret|password|sig|signature|x-amz-signature|"
-    r"x-goog-signature)=)[^&\s]+")
-# The whole header value, not one word of it: a Digest header's
-# response= parameter is the credential, and it sat after the
-# scheme word the old pattern stopped at.
+    r"x-goog-signature|jsessionid|sessionid|"
+    r"x-amz-credential|x-amz-security-token)=)[^&#;\s]+")
+# The whole header value, whatever the scheme: ApiKey, SSWS and
+# Hawk headers carried their credential past a pattern that
+# only knew Basic/Bearer/Token/Digest/Negotiate, and a Digest
+# header's response= parameter sat after the scheme word.
 _AUTH_HEADER = re.compile(
-    r"(?i)\b(authorization\s*:\s*)"
-    r"(?:basic|bearer|token|digest|negotiate)\b[^\r\n]*")
+    r"(?i)\b((?:proxy-)?authorization\s*:\s*)[^\r\n]+")
 # A quoted key is how secrets actually arrive — pasted JSON or a
 # Python dict. The key=value pattern above requires the separator
 # straight after the key name, so {"password": "..."} walked
 # through untouched, quotes and all.
 _QUOTED_SECRET = re.compile(
     r"""(?i)(["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
-    r"""private[_-]?key|secret|token|password|passwd|pwd)"""
+    r"""private[_-]?key|secret|token|password|passwd|pwd|assertion)"""
     r"""[A-Za-z0-9_-]*["']\s*[:=]\s*["'])[^"']*(["'])""")
 # A session cookie is a credential with an unremarkable name: the
 # key=value patterns above never matched sessionid= or csrftoken=.
 _COOKIE = re.compile(
     r"(?i)\b(cookie\s*:\s*)[^\r\n]+|\b(sessionid|session_id|session|"
     r"csrftoken|connect\.sid)=[^\s;]+")
-_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}")
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=]{8,}")
+# PGP says PRIVATE KEY BLOCK, and a truncated paste has no END
+# line at all; both left the key material in the ledger. A
+# BEGIN marker with no END redacts to the end of the text —
+# over-redacting a summary beats publishing half a key.
 _PRIVATE_KEY = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"
+    r"(?:.*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|.*)",
     re.S)
 
 
