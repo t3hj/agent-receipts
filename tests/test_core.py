@@ -476,5 +476,37 @@ class ReceiptTests(unittest.TestCase):
                          ["changed_files"])
 
 
+class Round30RedactionTests(unittest.TestCase):
+    def test_credential_keys_and_provider_tokens(self):
+        from agent_receipts.core import redact
+
+        secret = "s3cr3tvalue123"
+        for text in (
+                f"auth={secret}", f"credential={secret}",
+                f"signing_key={secret}", f"otp={secret}",
+                f"--auth {secret}",
+                "ya29." + "A" * 30,
+                "dckr_pat_" + "A" * 20,
+                "123456789:" + "A" * 35,
+                "SK" + "0123456789abcdef" * 2,
+                "basic dXNlcjpwYXNzd29yZA==",
+                '{"password": "a\\"b' + secret + '"}'):
+            self.assertNotIn(secret, redact(text), text)
+            self.assertNotIn("dXNlcjpwYXNzd29yZA", redact(text), text)
+
+    def test_card_and_iban_are_redacted_by_checksum(self):
+        from agent_receipts.core import redact
+
+        self.assertNotIn("4111", redact("card 4111 1111 1111 1111"))
+        self.assertNotIn(
+            "GB29", redact("iban GB29 NWBK 6016 1331 9268 19"))
+        # A long number that fails Luhn is an order id, kept.
+        self.assertIn("4111", redact("order 4111 1111 1111 1112"))
+
+    def test_author_is_prose_not_a_credential(self):
+        from agent_receipts.core import redact
+
+        self.assertEqual(redact("author=tehj"), "author=tehj")
+
 if __name__ == "__main__":
     unittest.main()

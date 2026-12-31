@@ -33,6 +33,21 @@ _SECRET_PATTERNS = [
     # summary has no key name for the pattern above to match.
     re.compile(r"\b(?:glpat-|npm_|hf_|pypi-|dop_v1_|shpat_|whsec_|xapp-|"
                r"rk_(?:live|test)_)[A-Za-z0-9_\-]{8,}\b"),
+    # Google access tokens, Docker Hub PATs, Telegram bot
+    # tokens, Twilio API keys and Facebook access tokens:
+    # each is a bare credential with a recognisable shape
+    # and no label for the key patterns to match.
+    re.compile(r"\bya29\.[A-Za-z0-9_-]{10,}\b"),
+    re.compile(r"\bdckr_pat_[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b"),
+    re.compile(r"\bSK[0-9a-f]{32}\b"),
+    re.compile(r"\bEAA[A-Za-z0-9]{20,}\b"),
+    # Credential keys the compound pattern does not name:
+    # auth=, credential=, signing_key= and otp= all leaked
+    # verbatim. Whole key names only, so author= stays prose.
+    re.compile(r"(?i)\b(?:auth|credentials?|signing[_-]?key|"
+               r"encryption[_-]?key|master[_-]?key|otp|"
+               r"session[_-]?key|cookie)\s*[:=]\s*\S+"),
     # Webhook URLs are credentials in path form: anyone holding
     # the URL can post as the integration.
     # Slack workflow/trigger webhook URLs carry the same
@@ -88,7 +103,7 @@ _AUTH_HEADER = re.compile(
 # The lookaheads keep ordinary prose ("Basic authentication")
 # intact: a base64 credential mixes case and digits.
 _BASIC = re.compile(
-    r"\bBasic\s+(?=[A-Za-z0-9+/]*\d)(?=[A-Za-z0-9+/]*[A-Z])"
+    r"(?i)\bBasic\s+(?=[A-Za-z0-9+/]*\d)(?=[A-Za-z0-9+/]*[A-Z])"
     r"[A-Za-z0-9+/]{8,}={0,2}\b")
 # A quoted key is how secrets actually arrive — pasted JSON or a
 # Python dict. The key=value pattern above requires the separator
@@ -96,8 +111,12 @@ _BASIC = re.compile(
 # through untouched, quotes and all.
 _QUOTED_SECRET = re.compile(
     r"""(?i)(["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
-    r"""private[_-]?key|secret|token|password|passwd|pwd|assertion)"""
-    r"""[A-Za-z0-9_-]*["']\s*[:=]\s*["'])[^"']*(["'])""")
+    r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
+    r"""credentials?|signing[_-]?key|otp)"""
+    # An escaped quote inside the value ended the match
+    # early and left the rest of the secret in the ledger:
+    # {"password": "a\"bsecret"} kept bsecret.
+    r"""[A-Za-z0-9_-]*["']\s*[:=]\s*["'])(?:\\.|[^"'\\])*(["'])""")
 # A session cookie is a credential with an unremarkable name: the
 # key=value patterns above never matched sessionid= or csrftoken=.
 _COOKIE = re.compile(
@@ -130,6 +149,8 @@ _QUOTED_VALUE = re.compile(
 _CLI_SECRET = re.compile(
     r"(?i)(--[a-z0-9-]*?(?:password|passwd|token|api[-_]?key|"
     r"secret|credential)[a-z0-9-]*(?:=|\s+))\S+"
+    # --auth value, whole flag only (--author is prose).
+    r"|(--auth(?:=|\s+))\S+"
     r"|((?<!\S)(?:-u|--user)(?:=|\s+)[^\s:]+:)\S+"
     r"|(\bsshpass\b(?:\s+-\w+)*\s+-p\s*)\S+"
     r"|(\b(?:mysql|mariadb)\b[^\r\n]*?\s-p)(?=\S)\S+"
@@ -144,6 +165,41 @@ _CLI_SECRET = re.compile(
     r"api_key)[A-Za-z0-9_]*\s*(?:[:=]\s*)?)\S+"
     r"|(\blogin\s+\S+\s+password\s+)\S+"
     r"|(\bpassword\s+is\s+)\S+")
+
+
+_CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
+_IBAN = re.compile(
+    r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b")
+
+
+def _redact_payment(text: str) -> str:
+    """Card numbers and IBANs pasted into a summary.
+
+    Checksum-gated (Luhn / mod-97) so ordinary long numbers
+    — order ids, timestamps — stay readable; a number that
+    passes its payment checksum is a payment credential."""
+
+    def card(match):
+        digits = re.sub(r"\D", "", match.group(0))
+        if not 13 <= len(digits) <= 19:
+            return match.group(0)
+        total = 0
+        for i, char in enumerate(reversed(digits)):
+            value = int(char)
+            if i % 2:
+                value = value * 2 - 9 if value > 4 else value * 2
+            total += value
+        return "[redacted]" if total % 10 == 0 else match.group(0)
+
+    def iban(match):
+        compact = match.group(0).replace(" ", "")
+        rearranged = compact[4:] + compact[:4]
+        numeric = "".join(
+            str(int(char, 36)) for char in rearranged)
+        return "[redacted]" if int(numeric) % 97 == 1 \
+            else match.group(0)
+
+    return _IBAN.sub(iban, _CARD.sub(card, text))
 
 
 def redact(text: str) -> str:
@@ -183,9 +239,16 @@ def redact(text: str) -> str:
     out = _BEARER.sub("Bearer [redacted]", out)
     out = _BASIC.sub("Basic [redacted]", out)
     for pat in _SECRET_PATTERNS:
-        out = pat.sub(lambda m: m.group(0).split("=")[0].split(":")[0] + "=[redacted]"
-                      if ("=" in m.group(0) or ":" in m.group(0)) else "[redacted]", out)
-    return out
+        # Keep the key name for key=value shapes only: a
+        # Telegram token's colon kept its bot id as the
+        # "key" in front of the redaction.
+        out = pat.sub(
+            lambda m: m.group(0).split("=")[0].split(":")[0]
+            + "=[redacted]"
+            if re.match(r"[A-Za-z_][A-Za-z0-9_-]*\s*[:=]",
+                        m.group(0))
+            else "[redacted]", out)
+    return _redact_payment(out)
 
 
 def canonical(obj: dict) -> str:
