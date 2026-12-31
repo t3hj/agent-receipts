@@ -42,7 +42,11 @@ def _main(argv: list[str] | None = None) -> int:
     rec.add_argument("--approver", default="")
     rec.add_argument("--actor", default="agent")
 
-    sub.add_parser("verify", help="verify the hash chain")
+    ver = sub.add_parser("verify", help="verify the hash chain")
+    ver.add_argument("--expect-head", default="",
+                     help="head hash recorded elsewhere; catches tail deletion")
+    ver.add_argument("--expect-count", type=int, default=None,
+                     help="receipt count recorded elsewhere")
     sub.add_parser("summary", help="print Markdown summary of the latest receipt")
     sub.add_parser("list", help="list receipts")
 
@@ -69,7 +73,8 @@ def _main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "verify":
-        ok, problems = verify(root)
+        ok, problems = verify(root, expect_head=args.expect_head,
+                              expect_count=args.expect_count)
         if ok:
             print(f"OK: {len(read_receipts(root))} receipt(s), chain intact")
             return 0

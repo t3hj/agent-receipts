@@ -117,8 +117,15 @@ def record(root: Path, *, title: str, summary: str = "",
     return receipt
 
 
-def verify(root: Path) -> tuple[bool, list[str]]:
-    """Check index order, hash chain and per-receipt hashes."""
+def verify(root: Path, expect_head: str = "",
+           expect_count: int | None = None) -> tuple[bool, list[str]]:
+    """Check index order, hash chain and per-receipt hashes.
+
+    The chain alone cannot detect deletion of the newest receipts:
+    a truncated ledger is still internally consistent. Pass the head
+    hash or receipt count recorded somewhere else (a release note, a
+    pull request) as expect_head / expect_count to anchor the tail.
+    """
     problems: list[str] = []
     try:
         receipts = read_receipts(root)
@@ -137,6 +144,11 @@ def verify(root: Path) -> tuple[bool, list[str]]:
         if r.get("hash") != receipt_hash(r):
             problems.append(f"receipt {i}: hash mismatch (tampered or corrupted)")
         prev = r.get("hash", prev)
+    if expect_count is not None and len(receipts) != expect_count:
+        problems.append(
+            f"expected {expect_count} receipt(s), found {len(receipts)}")
+    if expect_head and receipts[-1].get("hash") != expect_head:
+        problems.append("head hash does not match the expected anchor")
     return (not problems, problems)
 
 

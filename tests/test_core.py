@@ -50,6 +50,18 @@ class ReceiptTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("hash mismatch" in p for p in problems))
 
+    def test_tail_deletion_needs_an_anchor_to_catch(self):
+        first = record(self.root, title="First")
+        record(self.root, title="Second")
+        path = ledger_path(self.root)
+        path.write_text(path.read_text().splitlines()[0] + "\n")
+        # Internally consistent, so the bare chain passes...
+        self.assertTrue(verify(self.root)[0])
+        # ...but an anchored head or count catches the deletion.
+        self.assertFalse(verify(self.root, expect_count=2)[0])
+        self.assertTrue(verify(self.root, expect_head=first["hash"])[0])
+        self.assertFalse(verify(self.root, expect_head="f" * 64)[0])
+
     def test_failed_tests_recorded_honestly(self):
         r = record(self.root, title="Red build",
                    tests=[{"command": "make test", "exit_code": 2}])
