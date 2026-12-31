@@ -676,10 +676,23 @@ class TestShortCredentialNames(unittest.TestCase):
         for text, secret in (
                 ("card 4111_1111_1111_1111 end",
                  "4111_1111_1111_1111"),
+                ("card 4111/1111/1111/1111 end",
+                 "4111/1111/1111/1111"),
                 ("iban GB29-NWBK-6016-1331-9268-19 end",
                  "GB29-NWBK"),
+                ("iban GB29.NWBK.6016.1331.9268.19 end",
+                 "GB29.NWBK"),
+                ("iban GB29_NWBK_6016_1331_9268_19 end",
+                 "GB29_NWBK"),
                 ("passport number: XUK1234567", "XUK1234567"),
-                ("date of birth: 01/02/2000", "01/02/2000")):
+                ("passport no: 123 456 789 end", "123 456 789"),
+                ("date of birth: 01/02/2000", "01/02/2000"),
+                ("dob: 12 October 2005", "12 October 2005"),
+                ("date of birth: October 12, 2005",
+                 "October 12, 2005"),
+                ("p\u0430ssword=SECRETVAL", "SECRETVAL"),
+                ("pass\u0301word=SECRETVAL", "SECRETVAL"),
+                ("password\u200d=SECRETVAL", "SECRETVAL")):
             self.assertNotIn(secret, redact(text), text)
         # Unlabelled numbers are order ids, kept readable.
         self.assertEqual(redact("order 12345678 shipped"),

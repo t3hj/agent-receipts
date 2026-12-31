@@ -273,16 +273,17 @@ _CODE_LABEL = re.compile(
     r"one[- ]time) code|otp|pin|cvv2?|cvc|passcode)"
     r"\s*(?:is|:|=)\s*)(?:\d(?:[ ]?\d){2,}|\S+)")
 
-# Dotted/underscored groups are how cards are typed into
-# notes (4111.1111.1111.1111, 4111_1111_...); the Luhn
-# gate keeps order ids.
-_CARD = re.compile(r"\b(?:\d[ ._-]?){12,18}\d\b")
+# Dotted/underscored/slashed groups are how cards are typed
+# into notes (4111.1111.1111.1111, 4111_1111_...,
+# 4111/1111/...); the Luhn gate keeps order ids.
+_CARD = re.compile(r"\b(?:\d[ ._/ -]?){12,18}\d\b")
 # IBANs are case-insensitive identifiers: the lowercase
-# form walked past an uppercase-only pattern. The mod-97
-# gate keeps ordinary words readable.
+# form walked past an uppercase-only pattern, and the
+# dotted/underscored groupings past a space/hyphen one.
+# The mod-97 gate keeps ordinary words readable.
 _IBAN = re.compile(
-    r"\b[A-Za-z]{2}\d{2}(?:[ -]?[A-Za-z0-9]{4}){2,7}"
-    r"(?:[ -]?[A-Za-z0-9]{1,3})?\b")
+    r"\b[A-Za-z]{2}\d{2}(?:[ ._-]?[A-Za-z0-9]{4}){2,7}"
+    r"(?:[ ._-]?[A-Za-z0-9]{1,3})?\b")
 
 
 def _redact_payment(text: str) -> str:
@@ -305,7 +306,7 @@ def _redact_payment(text: str) -> str:
         return "[redacted]" if total % 10 == 0 else match.group(0)
 
     def iban(match):
-        compact = match.group(0).replace(" ", "").replace("-", "")
+        compact = re.sub(r"[ ._-]", "", match.group(0))
         rearranged = compact[4:] + compact[:4]
         numeric = "".join(
             str(int(char, 36)) for char in rearranged)
@@ -338,13 +339,30 @@ def _redact_payment(text: str) -> str:
     # Labelled identity documents/dates are the same class
     # as the SSN/NI numbers above; unlabelled dates and
     # document-shaped order ids stay readable.
+    # A spaced passport number is the same document in
+    # groups ("123 456 789"); a digit must appear somewhere
+    # so prose after the label stays readable.
     out = re.sub(
         r"(?i)\b(passport\s*(?:number|no\.?|#)?\s*[:#]?\s*)"
-        r"[A-Za-z0-9]{6,12}\b",
+        r"(?=[A-Za-z0-9 ]*\d)[A-Za-z0-9]{3,12}"
+        r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){0,3}\b",
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b((?:date of birth|dob|born)\s*[:#]?\s*)"
         r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b",
+        r"\1[redacted]", out)
+    # Month-name dates are the same date of birth written
+    # out: "12 October 2005" and "October 12, 2005" leaked
+    # beside their numeric spellings.
+    month = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|"
+             r"apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
+             r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|"
+             r"dec(?:ember)?)")
+    out = re.sub(
+        r"(?i)\b((?:date of birth|dob|born)\s*[:#]?\s*)"
+        r"(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?" + month +
+        r"\s+\d{4}|" + month + r"\s+\d{1,2}(?:st|nd|rd|th)?,?"
+        r"\s+\d{4})\b",
         r"\1[redacted]", out)
     return out
 
@@ -371,6 +389,42 @@ def redact(text: str) -> str:
         and not 0x202A <= ord(char) <= 0x202E
         and not 0x2066 <= ord(char) <= 0x2069
         and not 0xE0000 <= ord(char) <= 0xE007F)
+    # A lookalike letter, joiner or combining mark inside a
+    # key name is the same trick with visible ink:
+    # "pаssword=" (Cyrillic а), "password<ZWJ>=" and
+    # "pass<combining acute>word=" hid the key from every
+    # pattern. Fold a key-shaped token only when its folded
+    # form names a secret, so ordinary accented keys and
+    # Persian joiners elsewhere stay as written.
+    confusables = {
+        "а": "a", "е": "e", "о": "o", "р": "p", "с": "c",
+        "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s",
+        "һ": "h", "ο": "o", "α": "a", "ε": "e", "ι": "i",
+        "κ": "k", "ν": "v", "ρ": "p", "τ": "t", "υ": "u",
+        "χ": "x", "А": "A", "В": "B", "Е": "E", "К": "K",
+        "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C",
+        "Т": "T", "Х": "X",
+    }
+
+    def _fold_key(match):
+        token = match.group(0)
+        folded = "".join(
+            confusables.get(char, char) for char in token
+            if not 0x0300 <= ord(char) <= 0x036F
+            and ord(char) not in (0x200C, 0x200D))
+        if re.search(
+                r"(?i)password|passwd|passphrase|passcode|"
+                r"secret|token|api[_-]?key|access[_-]?key|"
+                r"private[_-]?key|credential|auth|session|"
+                r"cookie|otp|pin|cvv", folded):
+            return folded
+        return token
+
+    text = re.sub(
+        r"[A-Za-z\u0370-\u03FF\u0400-\u04FF]"
+        r"[\w\u0300-\u036F\u200C\u200D-]*"
+        r"(?=[\"']?\s*[:=])",
+        _fold_key, text)
     out = _QUOTED_SECRET.sub(r"\1[redacted]\2", text)
     out = _NUMERIC_SECRET.sub(r"\1[redacted]", out)
     out = _XML_SECRET.sub(r"\1[redacted]\4", out)
