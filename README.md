@@ -80,16 +80,30 @@ Likely secrets and email addresses are redacted before writing.
 ## GitHub Action
 
 ```yaml
+- uses: actions/checkout@v4
 - uses: t3hj/agent-receipts@v1
 ```
 
 Verifies the chain in CI and adds the latest receipt summary to the
-job summary. A tampered ledger fails the build.
+job summary. A tampered, malformed or empty ledger fails the build —
+no receipts means no proof, so it never passes vacuously. To catch
+deletion of the newest receipts, anchor the tail with a head hash or
+count recorded somewhere else:
+
+```yaml
+- uses: t3hj/agent-receipts@v1
+  with:
+    expect-count: "12"
+```
 
 ## Threat model
 
 Receipts prove a record has not been altered since it was written and
-that entries were not quietly removed or reordered. They do not prove
+that entries in the middle were not quietly removed or reordered.
+Deleting the newest entries leaves a shorter ledger that is still
+internally consistent, so anchor the head hash or count outside the
+ledger (`verify --expect-head` / `--expect-count`) if that matters.
+Receipts do not prove
 the claims inside a receipt are true — that is what the recorded
 tests, URLs and human approval are for. Anyone with write access can
 start a fresh ledger; pair receipts with signed commits or branch
