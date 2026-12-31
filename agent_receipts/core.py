@@ -207,6 +207,30 @@ def record(root: Path, *, title: str, summary: str = "",
            tests: list[dict] | None = None, urls: list[str] | None = None,
            claims: list[str] | None = None, unverified: list[str] | None = None,
            approver: str = "", actor: str = "agent") -> dict:
+    # Refuse input that would write a receipt verify() then rejects:
+    # a blank title, a bare string where a list belongs (recorded
+    # one character per entry), or a fractional/boolean exit code
+    # silently truncated to an integer nobody reported.
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("title must be a non-empty string")
+    for field, value in (("summary", summary), ("approver", approver),
+                         ("actor", actor)):
+        if not isinstance(value, str):
+            raise ValueError(f"{field} must be a string")
+    for field, value in (("urls", urls), ("claims", claims),
+                         ("unverified", unverified)):
+        if value is not None and (not isinstance(value, list)
+                                  or not all(isinstance(v, str)
+                                             for v in value)):
+            raise ValueError(f"{field} must be a list of strings")
+    if tests is not None:
+        if not isinstance(tests, list) or not all(
+                isinstance(t, dict)
+                and isinstance(t.get("command"), str)
+                and _is_int(t.get("exit_code")) for t in tests):
+            raise ValueError(
+                "tests must be a list of {command, exit_code} with an "
+                "integer exit_code")
     receipts = read_receipts(root)
     if receipts:
         # Never chain a new receipt onto a broken ledger: that would
@@ -226,7 +250,7 @@ def record(root: Path, *, title: str, summary: str = "",
         "actor": redact(actor),
         "approver": redact(approver),
         "git": git_info(root),
-        "tests": [{"command": redact(t["command"]), "exit_code": int(t["exit_code"])}
+        "tests": [{"command": redact(t["command"]), "exit_code": t["exit_code"]}
                   for t in (tests or [])],
         "verified_urls": [redact(u) for u in (urls or [])],
         "claims": [redact(c) for c in (claims or [])],

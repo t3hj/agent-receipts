@@ -173,5 +173,20 @@ class ReceiptTests(unittest.TestCase):
         self.assertIn("postgres://", redact(samples[0]))
 
 
+    def test_record_refuses_input_verify_would_reject(self):
+        for kwargs in ({"title": "   "}, {"title": None},
+                       {"title": "x", "urls": "https://example.com"},
+                       {"title": "x", "claims": ["ok", 3]},
+                       {"title": "x", "tests": [{"command": "t",
+                                                  "exit_code": 1.9}]},
+                       {"title": "x", "tests": [{"command": "t",
+                                                  "exit_code": True}]},
+                       {"title": "x", "tests": [{"exit_code": 0}]}):
+            with self.assertRaises(ValueError, msg=str(kwargs)):
+                record(self.root, **kwargs)
+        # Nothing was written by any refused call.
+        self.assertEqual(read_receipts(self.root), [])
+
+
 if __name__ == "__main__":
     unittest.main()
