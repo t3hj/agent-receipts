@@ -129,11 +129,30 @@ def read_receipts(root: Path) -> list[dict]:
     for number, line in enumerate(path.read_text().splitlines(), start=1):
         if not line.strip():
             continue
+        def _no_duplicates(pairs):
+            # Duplicate keys are two receipts in one line: the
+            # parser kept the last title and verified it, while
+            # a reader (or another parser) saw the first.
+            obj = {}
+            for key, value in pairs:
+                if key in obj:
+                    raise ValueError(f"duplicate key {key!r}")
+                obj[key] = value
+            return obj
+
+        def _no_constants(name):
+            # NaN/Infinity are not JSON; a receipt carrying one
+            # verified here and failed every strict parser.
+            raise ValueError(f"non-JSON constant {name}")
+
         try:
-            receipt = json.loads(line)
-        except json.JSONDecodeError as exc:
+            receipt = json.loads(
+                line, object_pairs_hook=_no_duplicates,
+                parse_constant=_no_constants)
+        except ValueError as exc:
             raise ValueError(
-                f"{path} line {number}: not valid JSON ({exc.msg})") from exc
+                f"{path} line {number}: not valid JSON "
+                f"({getattr(exc, 'msg', exc)})") from exc
         if not isinstance(receipt, dict):
             raise ValueError(f"{path} line {number}: receipt is not a JSON object")
         receipts.append(receipt)
@@ -175,7 +194,8 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
     def bad(field):
         problems.append(f"receipt {index}: {field} is missing or the wrong type")
 
-    if receipt.get("version") != 1:
+    # True == 1 in Python: a boolean version verified clean.
+    if not _is_int(receipt.get("version")) or receipt["version"] != 1:
         bad("version")
     if not _is_int(receipt.get("index")):
         bad("index")
@@ -184,7 +204,13 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
         bad("timestamp")
     else:
         try:
-            datetime.fromisoformat(timestamp)
+            parsed = datetime.fromisoformat(
+                timestamp.replace("Z", "+00:00"))
+            # A bare date or a naive time is not the instant
+            # record() writes; either verified as a timestamp
+            # no reader could place.
+            if parsed.tzinfo is None:
+                bad("timestamp")
         except ValueError:
             bad("timestamp")
     if not isinstance(receipt.get("title"), str) or not receipt["title"].strip():
@@ -196,7 +222,13 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
     if not isinstance(git, dict):
         bad("git")
     else:
-        if git.get("head") is not None and not isinstance(git.get("head"), str):
+        # A head is a commit hash (40 hex, or 64 in a SHA-256
+        # repo), not free text: arbitrary text here rode into
+        # the Markdown summary inside backticks and broke out.
+        head = git.get("head")
+        if head is not None and not (
+                isinstance(head, str)
+                and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head)):
             bad("git.head")
         changed = git.get("changed_files")
         if not isinstance(changed, list) or not all(

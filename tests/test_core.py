@@ -235,6 +235,34 @@ class ReceiptTests(unittest.TestCase):
                            "xyz/SECRET", "SECRETVAL123"):
                 self.assertNotIn(leaked, cleaned, sample)
 
+    def test_strict_json_and_shape(self):
+        # Duplicate keys, NaN, a boolean version, a bare date
+        # and a free-text git head all verified clean before.
+        import json as _json
+
+        record(self.root, title="t")
+        path = ledger_path(self.root)
+        receipt = _json.loads(path.read_text())
+        for mutate in (
+                lambda r: r.update(version=True),
+                lambda r: r.update(timestamp="2026-01-01"),
+                lambda r: r["git"].update(head="` \n# PWNED `"),
+        ):
+            bad = _json.loads(_json.dumps(receipt))
+            mutate(bad)
+            bad["hash"] = receipt_hash(bad)
+            path.write_text(_json.dumps(bad) + "\n")
+            ok, _problems = verify(self.root)
+            self.assertFalse(ok, bad)
+        line = _json.dumps(receipt)
+        path.write_text(line.replace(
+            '"title": "t"', '"title": "evil", "title": "t"', 1) + "\n")
+        self.assertFalse(verify(self.root)[0])
+        bad = dict(receipt, extra=float("nan"))
+        bad["hash"] = receipt_hash(bad)
+        path.write_text(_json.dumps(bad) + "\n")
+        self.assertFalse(verify(self.root)[0])
+
     def test_record_refuses_input_verify_would_reject(self):
         for kwargs in ({"title": "   "}, {"title": None},
                        {"title": "x", "urls": "https://example.com"},
