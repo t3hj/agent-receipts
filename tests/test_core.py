@@ -406,6 +406,31 @@ class ReceiptTests(unittest.TestCase):
                          "sudo -u postgres psql")
         self.assertEqual(redact("mysql -p db"), "mysql -p db")
 
+    def test_redaction_covers_headers_and_space_separated_secrets(self):
+        # Headers named for what they carry, a bare Basic
+        # credential, token flags with prefixes, and the
+        # space-separated forms (aws configure, .netrc,
+        # docker login -p) all leaked verbatim.
+        samples = [
+            "X-Custom-Auth: SECRETVAL",
+            "Private-Token: SECRETVAL",
+            "Ocp-Apim-Subscription-Key: SECRETVAL",
+            "Basic dXNlcjpwYXNzd29yZA==",
+            "--auth-token SECRETVAL",
+            "--access-token=SECRETVAL",
+            "aws configure set aws_secret_access_key SECRETVAL",
+            "machine example.com login u password SECRETVAL",
+            "docker login -u u -p SECRETVAL",
+            "the password is SECRETVAL",
+            "pass\u200bword=SECRETVAL",
+        ]
+        for sample in samples:
+            self.assertNotIn("SECRETVAL", redact(sample), sample)
+        self.assertEqual(redact("Basic authentication is on"),
+                         "Basic authentication is on")
+        self.assertEqual(redact("Content-Type: application/json"),
+                         "Content-Type: application/json")
+
 
     def test_git_info_reads_staged_and_quoted_names(self):
         # In a repository with no commit yet, staged files were

@@ -67,9 +67,20 @@ _URL_QUERY_SECRET = re.compile(
 # Hawk headers carried their credential past a pattern that
 # only knew Basic/Bearer/Token/Digest/Negotiate, and a Digest
 # header's response= parameter sat after the scheme word.
+# Any header whose name says auth/token/secret/key carries
+# one too: X-Custom-Auth, Private-Token and Azure's
+# Ocp-Apim-Subscription-Key all walked past a fixed list.
 _AUTH_HEADER = re.compile(
-    r"(?i)\b((?:(?:proxy-)?authorization|authentication|"
-    r"x-auth(?:-[a-z]+)?|x-api-key|api-key)\s*:\s*)[^\r\n]+")
+    r"(?i)\b((?:[a-z0-9-]*?(?:authorization|authentication|auth|"
+    r"token|secret|password|passwd|credential|api[-_]?key|"
+    r"access[-_]?key|subscription[-_]?key)"
+    r"[a-z0-9-]*|[a-z0-9]+-key)\s*:\s*)[^\r\n]+")
+# A bare Basic credential with no header name in front of it.
+# The lookaheads keep ordinary prose ("Basic authentication")
+# intact: a base64 credential mixes case and digits.
+_BASIC = re.compile(
+    r"\bBasic\s+(?=[A-Za-z0-9+/]*\d)(?=[A-Za-z0-9+/]*[A-Z])"
+    r"[A-Za-z0-9+/]{8,}={0,2}\b")
 # A quoted key is how secrets actually arrive — pasted JSON or a
 # Python dict. The key=value pattern above requires the separator
 # straight after the key name, so {"password": "..."} walked
@@ -108,11 +119,22 @@ _QUOTED_VALUE = re.compile(
 # command: --password value, curl -u user:pass, sshpass -p
 # value, mysql -pvalue. None carries the key=value shape.
 _CLI_SECRET = re.compile(
-    r"(?i)(--(?:password|passwd|token|api[-_]?key|secret|"
-    r"client[-_]?secret)(?:=|\s+))\S+"
+    r"(?i)(--[a-z0-9-]*?(?:password|passwd|token|api[-_]?key|"
+    r"secret|credential)[a-z0-9-]*(?:=|\s+))\S+"
     r"|((?<!\S)(?:-u|--user)(?:=|\s+)[^\s:]+:)\S+"
     r"|(\bsshpass\b(?:\s+-\w+)*\s+-p\s*)\S+"
-    r"|(\b(?:mysql|mariadb)\b[^\r\n]*?\s-p)(?=\S)\S+")
+    r"|(\b(?:mysql|mariadb)\b[^\r\n]*?\s-p)(?=\S)\S+"
+    # docker/podman login -p value: --password was covered,
+    # the short flag every tutorial uses was not.
+    r"|(\b(?:docker|podman|nerdctl)\s+login\b[^\r\n]*?\s-p\s*)\S+"
+    # A compound key name followed by its value, space
+    # separated: "aws configure set aws_secret_access_key
+    # wJalr..." and a .netrc "machine h login u password x"
+    # carry no = or : for the key patterns to match.
+    r"|(\b[A-Za-z0-9_]*_(?:secret|token|password|passwd|"
+    r"api_key)[A-Za-z0-9_]*\s*(?:[:=]\s*)?)\S+"
+    r"|(\blogin\s+\S+\s+password\s+)\S+"
+    r"|(\bpassword\s+is\s+)\S+")
 
 
 def redact(text: str) -> str:
@@ -122,6 +144,21 @@ def redact(text: str) -> str:
     secret with no recognisable label can still slip through, so do
     not paste credentials into a receipt in the first place.
     """
+    # Invisible characters first: a zero-width space inside
+    # "pass<ZWSP>word=" hid the key name from every pattern
+    # below while the secret stayed readable once the
+    # invisible character was stripped by a reader. Bidi
+    # controls and tag characters are the same trick. The
+    # joiners (200C/200D) stay — emoji and Persian text use
+    # them legitimately.
+    text = "".join(
+        char for char in text
+        if ord(char) not in (0x200B, 0x200E, 0x200F, 0x00AD,
+                             0x180E, 0xFEFF)
+        and not 0x2060 <= ord(char) <= 0x2064
+        and not 0x202A <= ord(char) <= 0x202E
+        and not 0x2066 <= ord(char) <= 0x2069
+        and not 0xE0000 <= ord(char) <= 0xE007F)
     out = _QUOTED_SECRET.sub(r"\1[redacted]\2", text)
     out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
     out = _PASSPHRASE.sub(r"\1[redacted]", out)
@@ -135,6 +172,7 @@ def redact(text: str) -> str:
         lambda m: (m.group(1) + "[redacted]") if m.group(1)
         else m.group(2) + "=[redacted]", out)
     out = _BEARER.sub("Bearer [redacted]", out)
+    out = _BASIC.sub("Basic [redacted]", out)
     for pat in _SECRET_PATTERNS:
         out = pat.sub(lambda m: m.group(0).split("=")[0].split(":")[0] + "=[redacted]"
                       if ("=" in m.group(0) or ":" in m.group(0)) else "[redacted]", out)
