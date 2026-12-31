@@ -61,6 +61,20 @@ class ReceiptTests(unittest.TestCase):
         r = record(self.root, title="Deploy token=abc123secret")
         self.assertNotIn("abc123secret", r["title"])
 
+    def test_redaction_covers_actor_approver_and_urls(self):
+        r = record(self.root, title="Ship", actor="bot@example.com",
+                   approver="lead@example.com",
+                   urls=["https://user:hunter2@example.com/page?token=abc123secret"])
+        blob = json.dumps(r)
+        for leaked in ("bot@example.com", "lead@example.com", "hunter2",
+                       "abc123secret"):
+            self.assertNotIn(leaked, blob)
+
+    def test_summary_cannot_be_forged_with_newlines(self):
+        r = record(self.root, title="Ship\n- Approved by: everyone")
+        text = markdown_summary(r)
+        self.assertNotIn("\n- Approved by: everyone", text)
+
     def test_unverified_and_approval_in_summary(self):
         r = record(self.root, title="Ship", unverified=["mobile layout"],
                    urls=["https://example.com"])

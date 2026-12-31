@@ -20,14 +20,19 @@ GENESIS = "0" * 64
 
 _SECRET_PATTERNS = [
     re.compile(r"(?i)(api[_-]?key|token|secret|password|passwd|auth)\s*[:=]\s*\S+"),
-    re.compile(r"\b(sk|ghp|gho|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}"),
     re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
 ]
+_URL_CREDENTIALS = re.compile(r"(https?://)[^/@\s:]+:[^/@\s]+@")
 
 
 def redact(text: str) -> str:
     """Strip likely secrets and email addresses from recorded text."""
     out = text
+    out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
     for pat in _SECRET_PATTERNS:
         out = pat.sub(lambda m: m.group(0).split("=")[0].split(":")[0] + "=[redacted]"
                       if ("=" in m.group(0) or ":" in m.group(0)) else "[redacted]", out)
@@ -94,12 +99,12 @@ def record(root: Path, *, title: str, summary: str = "",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "title": redact(title),
         "summary": redact(summary),
-        "actor": actor,
-        "approver": approver,
+        "actor": redact(actor),
+        "approver": redact(approver),
         "git": git_info(root),
         "tests": [{"command": redact(t["command"]), "exit_code": int(t["exit_code"])}
                   for t in (tests or [])],
-        "verified_urls": list(urls or []),
+        "verified_urls": [redact(u) for u in (urls or [])],
         "claims": [redact(c) for c in (claims or [])],
         "unverified": [redact(u) for u in (unverified or [])],
         "prev_hash": prev,
@@ -135,10 +140,14 @@ def verify(root: Path) -> tuple[bool, list[str]]:
     return (not problems, problems)
 
 
+def _flat(text: str) -> str:
+    return " ".join(str(text).split()).replace("`", "'")
+
+
 def markdown_summary(receipt: dict) -> str:
-    lines = [f"### Receipt #{receipt['index']}: {receipt['title']}", ""]
+    lines = [f"### Receipt #{receipt['index']}: {_flat(receipt['title'])}", ""]
     if receipt.get("summary"):
-        lines += [receipt["summary"], ""]
+        lines += [_flat(receipt["summary"]), ""]
     git = receipt.get("git") or {}
     if git.get("head"):
         lines.append(f"- Head commit: `{git['head'][:12]}`")
@@ -146,15 +155,15 @@ def markdown_summary(receipt: dict) -> str:
         lines.append(f"- Files changed: {len(git['changed_files'])}")
     for t in receipt.get("tests", []):
         mark = "passed" if t["exit_code"] == 0 else f"FAILED (exit {t['exit_code']})"
-        lines.append(f"- Test `{t['command']}`: {mark}")
+        lines.append(f"- Test `{_flat(t['command'])}`: {mark}")
     for url in receipt.get("verified_urls", []):
-        lines.append(f"- Verified live: {url}")
+        lines.append(f"- Verified live: {_flat(url)}")
     for claim in receipt.get("claims", []):
-        lines.append(f"- Claim: {claim}")
+        lines.append(f"- Claim: {_flat(claim)}")
     for item in receipt.get("unverified", []):
-        lines.append(f"- Not verified: {item}")
+        lines.append(f"- Not verified: {_flat(item)}")
     if receipt.get("approver"):
-        lines.append(f"- Approved by: {receipt['approver']}")
+        lines.append(f"- Approved by: {_flat(receipt['approver'])}")
     else:
         lines.append("- Approved by: nobody yet")
     lines.append(f"- Receipt hash: `{receipt['hash'][:16]}…`")
