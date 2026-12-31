@@ -35,10 +35,19 @@ _SECRET_PATTERNS = [
                r"rk_(?:live|test)_)[A-Za-z0-9_\-]{8,}\b"),
     # Webhook URLs are credentials in path form: anyone holding
     # the URL can post as the integration.
-    re.compile(r"https://hooks\.slack\.com/services/\S+"),
+    # Slack workflow/trigger webhook URLs carry the same
+    # posting credential as the /services/ form, and a Teams
+    # incoming-webhook URL is a credential in path form too.
+    re.compile(r"https://hooks\.slack\.com/\S+"),
     re.compile(r"https://(?:discord\.com|discordapp\.com)"
                r"/api/webhooks/\S+"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"https://[A-Za-z0-9.-]*\.webhook\.office\.com/\S+"),
+    re.compile(r"https://outlook\.office\.com/webhook/\S+"),
+    # AKIA is the long-lived AWS key id; ASIA (temporary),
+    # ABIA and ACCA are the same shape and leaked.
+    re.compile(r"\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b"),
+    # A bare Google OAuth refresh token has no label either.
+    re.compile(r"\b1//0[A-Za-z0-9_-]{10,}"),
     re.compile(r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b"),
     re.compile(r"\bAIza[A-Za-z0-9_-]{20,}\b"),
     re.compile(r"\bdapi[0-9a-f]{16,}\b"),

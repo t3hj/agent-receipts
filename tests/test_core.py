@@ -431,6 +431,22 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(redact("Content-Type: application/json"),
                          "Content-Type: application/json")
 
+    def test_redaction_covers_webhook_urls_and_temp_key_ids(self):
+        samples = [
+            "https://hooks.slack.com/workflows/T1/A2/3/SECRETVAL",
+            "https://hooks.slack.com/triggers/T1/2/SECRETVAL",
+            "https://example.webhook.office.com/webhookb2/a/"
+            "IncomingWebhook/SECRETVAL",
+            "https://outlook.office.com/webhook/a@b/"
+            "IncomingWebhook/SECRETVAL",
+            "ASIAIOSFODNN7EXAMPLE",
+            "1//0eSECRETVAL1234567890",
+        ]
+        for sample in samples:
+            cleaned = redact(sample)
+            self.assertNotIn("SECRETVAL", cleaned, sample)
+            self.assertNotIn("ASIAIOSFODNN7EXAMPLE", cleaned, sample)
+
 
     def test_git_info_reads_staged_and_quoted_names(self):
         # In a repository with no commit yet, staged files were
