@@ -22,7 +22,7 @@ _SECRET_PATTERNS = [
     # key=value / key: value where the key names a secret, including
     # compound keys such as aws_secret_access_key or client_secret.
     re.compile(r"(?i)[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
-               r"private[_-]?key|secret|token|password|passwd)"
+               r"private[_-]?key|secret|token|password|passwd|pwd)"
                r"[A-Za-z0-9_-]*\s*[:=]\s*\S+"),
     re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
@@ -31,13 +31,23 @@ _SECRET_PATTERNS = [
     re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
     re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
 ]
-_URL_CREDENTIALS = re.compile(r"(https?://)[^/@\s:]+:[^/@\s]+@")
+# Any scheme, not just http: a database or queue connection string
+# (postgres://user:pass@host, redis://:pass@host) carries the same
+# password and was written to the ledger in full.
+_URL_CREDENTIALS = re.compile(r"([a-z][a-z0-9+.-]*://)[^/@\s:]*:[^/@\s]+@", re.I)
 # Sensitive query parameters, including the short-lived code in a
 # sign-in callback URL.
 _URL_QUERY_SECRET = re.compile(
     r"(?i)([?&](?:code|access_token|refresh_token|id_token|api_key|"
-    r"token|secret|password)=)[^&\s]+")
-_AUTH_HEADER = re.compile(r"(?i)\b(authorization\s*:\s*)(?:basic|bearer)\s+\S+")
+    r"token|secret|password|sig|signature|x-amz-signature|"
+    r"x-goog-signature)=)[^&\s]+")
+_AUTH_HEADER = re.compile(
+    r"(?i)\b(authorization\s*:\s*)(?:basic|bearer|token)\s+\S+")
+# A session cookie is a credential with an unremarkable name: the
+# key=value patterns above never matched sessionid= or csrftoken=.
+_COOKIE = re.compile(
+    r"(?i)\b(cookie\s*:\s*)[^\r\n]+|\b(sessionid|session_id|csrftoken|"
+    r"connect\.sid)=[^\s;]+")
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}")
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
@@ -55,6 +65,9 @@ def redact(text: str) -> str:
     out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
     out = _URL_QUERY_SECRET.sub(r"\1[redacted]", out)
     out = _AUTH_HEADER.sub(r"\1[redacted]", out)
+    out = _COOKIE.sub(
+        lambda m: (m.group(1) + "[redacted]") if m.group(1)
+        else m.group(2) + "=[redacted]", out)
     out = _BEARER.sub("Bearer [redacted]", out)
     for pat in _SECRET_PATTERNS:
         out = pat.sub(lambda m: m.group(0).split("=")[0].split(":")[0] + "=[redacted]"

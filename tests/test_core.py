@@ -155,5 +155,23 @@ class ReceiptTests(unittest.TestCase):
         self.assertIn("Approved by: nobody yet", text)
 
 
+    def test_redaction_covers_connection_strings_and_cookies(self):
+        samples = [
+            "postgres://user:hunter2@localhost/app",
+            "redis://:hunter2@cache:6379/0",
+            "amqp://guest:hunter2@rabbit/vhost",
+            "Cookie: sessionid=abc123; csrftoken=xyz789",
+            "sessionid=abc123",
+            "Authorization: Token abc123456",
+            "pwd=hunter2",
+            "https://files.example.com/x?sig=abc123&X-Amz-Signature=deadbeef",
+        ]
+        for sample in samples:
+            cleaned = redact(sample)
+            for leaked in ("hunter2", "abc123", "xyz789", "deadbeef"):
+                self.assertNotIn(leaked, cleaned, sample)
+        self.assertIn("postgres://", redact(samples[0]))
+
+
 if __name__ == "__main__":
     unittest.main()
