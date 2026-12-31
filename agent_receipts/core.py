@@ -238,6 +238,12 @@ def verify(root: Path, expect_head: str = "",
     pull request) as expect_head / expect_count to anchor the tail.
     """
     problems: list[str] = []
+    if expect_count is not None and (
+            not _is_int(expect_count) or expect_count < 0):
+        problems.append("expected count must be a non-negative integer")
+    if expect_head and not _HEX64.match(expect_head):
+        problems.append(
+            "expected head must be a full 64-character lowercase hex hash")
     try:
         receipts = read_receipts(root)
     except ValueError as exc:
@@ -247,10 +253,12 @@ def verify(root: Path, expect_head: str = "",
         # let CI go green on a repository with no receipts at all.
         return (False, [f"no receipts found at {ledger_path(root)}"])
     problems.extend(_chain_problems(receipts))
-    if expect_count is not None and len(receipts) != expect_count:
+    if _is_int(expect_count) and expect_count >= 0 \
+            and len(receipts) != expect_count:
         problems.append(
             f"expected {expect_count} receipt(s), found {len(receipts)}")
-    if expect_head and receipts[-1].get("hash") != expect_head:
+    if expect_head and _HEX64.match(expect_head) \
+            and receipts[-1].get("hash") != expect_head:
         problems.append("head hash does not match the expected anchor")
     return (not problems, problems)
 

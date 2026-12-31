@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import __version__
 from .core import ledger_path, markdown_summary, read_receipts, record, verify
 
 
@@ -25,6 +26,8 @@ def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-receipts",
                                      description="Proof ledger for coding-agent work")
     parser.add_argument("--root", default=".", help="repository root (default: .)")
+    parser.add_argument("--version", action="version",
+                        version=f"agent-receipts {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("init", help="create the ledger directory")

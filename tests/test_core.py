@@ -133,6 +133,20 @@ class ReceiptTests(unittest.TestCase):
             record(self.root, title="Bury the tampering")
         self.assertEqual(len(read_receipts(self.root)), 1)
 
+    def test_impossible_anchors_are_named_not_just_failed(self):
+        record(self.root, title="One")
+        ok, problems = verify(self.root, expect_count=-1)
+        self.assertFalse(ok)
+        self.assertTrue(any("non-negative" in p for p in problems))
+        ok, problems = verify(self.root, expect_head="abc123")
+        self.assertFalse(ok)
+        self.assertTrue(any("64-character" in p for p in problems))
+
+    def test_version_flag(self):
+        with self.assertRaises(SystemExit) as caught:
+            main(["--version"])
+        self.assertEqual(caught.exception.code, 0)
+
     def test_unverified_and_approval_in_summary(self):
         r = record(self.root, title="Ship", unverified=["mobile layout"],
                    urls=["https://example.com"])
