@@ -351,5 +351,29 @@ class ReceiptTests(unittest.TestCase):
             self.assertFalse((Path(outside) / "created.yml").exists())
 
 
+    def test_redaction_covers_command_lines_and_passphrases(self):
+        samples = [
+            "password: alphaSECRET bravoSECRET charlieSECRET",
+            'token="alphaSECRET bravoSECRET"',
+            "curl -u admin:SECRETVAL https://example.com",
+            "mysql -pSECRETVAL db",
+            "sshpass -p SECRETVAL ssh host",
+            "docker login --password SECRETVAL",
+            "X-Auth: SECRETVAL",
+            "Authentication: SECRETVAL",
+            "https://example.com/cb?refresh=SECRETVAL&x=1",
+            "-----begin rsa private key-----\nSECRETVAL\n"
+            "-----end rsa private key-----",
+            "SG.SECRETVAL1234567890.SECRETVAL1234567890abcd",
+        ]
+        for sample in samples:
+            cleaned = redact(sample)
+            self.assertNotIn("SECRET", cleaned, sample)
+        # Ordinary commands keep their shape.
+        self.assertEqual(redact("sudo -u postgres psql"),
+                         "sudo -u postgres psql")
+        self.assertEqual(redact("mysql -p db"), "mysql -p db")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,6 +39,10 @@ _SECRET_PATTERNS = [
     re.compile(r"https://(?:discord\.com|discordapp\.com)"
                r"/api/webhooks/\S+"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\bAIza[A-Za-z0-9_-]{20,}\b"),
+    re.compile(r"\bdapi[0-9a-f]{16,}\b"),
+    re.compile(r"\bxoxe(?:\.[A-Za-z0-9-]+)+\b"),
     # JSON web tokens: three base64url parts, header starts with eyJ.
     re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
     re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
@@ -56,6 +60,7 @@ _URL_QUERY_SECRET = re.compile(
     r"(?i)([?&#;](?:code|access_token|refresh_token|id_token|api_key|"
     r"api-key|apikey|auth|key|client_secret|private_key|"
     r"token|secret|password|sig|signature|x-amz-signature|"
+    r"refresh|authtoken|auth_token|access-token|refresh-token|"
     r"x-goog-signature|jsessionid|sessionid|"
     r"x-amz-credential|x-amz-security-token)=)[^&#;\s]+")
 # The whole header value, whatever the scheme: ApiKey, SSWS and
@@ -63,7 +68,8 @@ _URL_QUERY_SECRET = re.compile(
 # only knew Basic/Bearer/Token/Digest/Negotiate, and a Digest
 # header's response= parameter sat after the scheme word.
 _AUTH_HEADER = re.compile(
-    r"(?i)\b((?:proxy-)?authorization\s*:\s*)[^\r\n]+")
+    r"(?i)\b((?:(?:proxy-)?authorization|authentication|"
+    r"x-auth(?:-[a-z]+)?|x-api-key|api-key)\s*:\s*)[^\r\n]+")
 # A quoted key is how secrets actually arrive — pasted JSON or a
 # Python dict. The key=value pattern above requires the separator
 # straight after the key name, so {"password": "..."} walked
@@ -85,7 +91,28 @@ _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=]{8,}")
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"
     r"(?:.*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|.*)",
-    re.S)
+    re.S | re.I)
+
+# A passphrase is several words: "password: correct horse
+# battery" redacted only "correct". The colon form takes the
+# rest of the line, like an auth header. A quoted value under
+# an unquoted key (token="two words") leaked its second word
+# the same way.
+_PASSPHRASE = re.compile(
+    r"(?i)\b((?:password|passwd|passphrase|pwd)\s*:\s*)[^\r\n]+")
+_QUOTED_VALUE = re.compile(
+    r"""(?i)([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""private[_-]?key|secret|token|password|passwd|pwd|assertion)"""
+    r"""[A-Za-z0-9_-]*\s*[:=]\s*)(["'])[^"']*\2""")
+# Secrets on a command line, recorded verbatim as a test
+# command: --password value, curl -u user:pass, sshpass -p
+# value, mysql -pvalue. None carries the key=value shape.
+_CLI_SECRET = re.compile(
+    r"(?i)(--(?:password|passwd|token|api[-_]?key|secret|"
+    r"client[-_]?secret)(?:=|\s+))\S+"
+    r"|((?<!\S)(?:-u|--user)(?:=|\s+)[^\s:]+:)\S+"
+    r"|(\bsshpass\b(?:\s+-\w+)*\s+-p\s*)\S+"
+    r"|(\b(?:mysql|mariadb)\b[^\r\n]*?\s-p)(?=\S)\S+")
 
 
 def redact(text: str) -> str:
@@ -96,6 +123,10 @@ def redact(text: str) -> str:
     not paste credentials into a receipt in the first place.
     """
     out = _QUOTED_SECRET.sub(r"\1[redacted]\2", text)
+    out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
+    out = _PASSPHRASE.sub(r"\1[redacted]", out)
+    out = _CLI_SECRET.sub(
+        lambda m: next(g for g in m.groups() if g) + "[redacted]", out)
     out = _PRIVATE_KEY.sub("[redacted private key]", out)
     out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
     out = _URL_QUERY_SECRET.sub(r"\1[redacted]", out)
@@ -444,7 +475,15 @@ def _flat(text: str) -> str:
         char for char in str(text)
         if char in "\t\n\r" or (ord(char) >= 0x20 and ord(char) != 0x7F
                                 and not 0x202A <= ord(char) <= 0x202E
-                                and not 0x2066 <= ord(char) <= 0x2069))
+                                and not 0x2066 <= ord(char) <= 0x2069
+                                # Invisible format/tag characters
+                                # make the summary read as words
+                                # it does not hold.
+                                and not 0x200B <= ord(char) <= 0x200F
+                                and not 0x2060 <= ord(char) <= 0x2064
+                                and ord(char) not in (0x00AD, 0x180E,
+                                                      0xFEFF)
+                                and not 0xE0000 <= ord(char) <= 0xE007F))
     flat = " ".join(cleaned.split()).replace("`", "'")
     for char in "\\[]<>":
         flat = flat.replace(char, "\\" + char)
