@@ -265,6 +265,8 @@ def record(root: Path, *, title: str, summary: str = "",
                 "refusing to record onto a ledger that does not verify: "
                 + "; ".join(problems))
     prev = receipts[-1]["hash"] if receipts else GENESIS
+    git = git_info(root)
+    git["changed_files"] = [redact(name) for name in git["changed_files"]]
     receipt = {
         "version": 1,
         "index": len(receipts),
@@ -273,7 +275,10 @@ def record(root: Path, *, title: str, summary: str = "",
         "summary": redact(summary),
         "actor": redact(actor),
         "approver": redact(approver),
-        "git": git_info(root),
+        # A filename is recorded text too: a changed file named
+        # after the token it holds was the one field written to
+        # the ledger unredacted (see git above).
+        "git": git,
         "tests": [{"command": redact(t["command"]), "exit_code": t["exit_code"]}
                   for t in (tests or [])],
         "verified_urls": [redact(u) for u in (urls or [])],

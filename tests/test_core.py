@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -125,6 +126,14 @@ class ReceiptTests(unittest.TestCase):
             self.assertNotIn("fakefake", redact(sample), sample)
         # The key names survive so the receipt still reads.
         self.assertIn('"password"', redact(samples[0]))
+
+    def test_changed_file_names_are_redacted_too(self):
+        # Every recorded field was redacted except the git file
+        # list, so a file named after its token leaked it.
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / "token=fakefake1234.txt").write_text("x")
+        r = record(self.root, title="Ship")
+        self.assertNotIn("fakefake", json.dumps(r))
 
     def test_summary_cannot_be_forged_with_newlines(self):
         r = record(self.root, title="Ship\n- Approved by: everyone")
