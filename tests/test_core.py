@@ -140,6 +140,13 @@ class ReceiptTests(unittest.TestCase):
         text = markdown_summary(r)
         self.assertNotIn("\n- Approved by: everyone", text)
 
+    def test_summary_text_cannot_inject_a_link(self):
+        r = record(self.root,
+                   title="[click](https://evil.example) <b>now</b>")
+        text = markdown_summary(r)
+        self.assertNotIn("[click](https://evil.example)", text)
+        self.assertNotIn("<b>", text)
+
     def test_shell_receipt_does_not_verify(self):
         # Index, prev_hash and a correct hash are not proof of anything.
         path = ledger_path(self.root)

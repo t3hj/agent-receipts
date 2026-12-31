@@ -330,7 +330,14 @@ def verify(root: Path, expect_head: str = "",
 
 
 def _flat(text: str) -> str:
-    return " ".join(str(text).split()).replace("`", "'")
+    # Flattened is not the same as inert: a title holding
+    # [click](https://...) or <a href=...> rendered as a live
+    # link in the summary a reviewer reads as proof. Escape the
+    # characters that open links, images and raw HTML.
+    flat = " ".join(str(text).split()).replace("`", "'")
+    for char in "\\[]<>":
+        flat = flat.replace(char, "\\" + char)
+    return flat
 
 
 def markdown_summary(receipt: dict) -> str:
