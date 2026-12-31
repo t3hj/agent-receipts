@@ -57,6 +57,18 @@ _SECRET_PATTERNS = [
     re.compile(r"(?i)\b(?:auth|credentials?|signing[_-]?key|"
                r"encryption[_-]?key|master[_-]?key|otp|"
                r"session[_-]?key|cookie)\s*[:=]\s*\S+"),
+    # A card PIN/CVV and the one-time codes are credentials
+    # with short names: pin=, cvv=, security_code=,
+    # verification_code=, 2fa_code= and auth_code= all
+    # leaked verbatim. Whole keys (and _pin/_cvv suffixes)
+    # only, so spinning= and pin-the-version stay prose.
+    re.compile(r"(?i)\b(?:pin|cvv2?|cvc|card[_-]?pin|"
+               r"security[_-]?code|verification[_-]?code|"
+               r"one[_-]?time[_-]?(?:code|password)|"
+               r"auth[_-]?code|2fa[_-]?code|mfa[_-]?code|"
+               r"login[_-]?code)\s*[:=]\s*\S+"),
+    re.compile(r"(?i)[A-Za-z0-9_-]*[_-](?:pin|cvv|cvc)"
+               r"\s*[:=]\s*\S+"),
     # Webhook URLs are credentials in path form: anyone holding
     # the URL can post as the integration.
     # Slack workflow/trigger webhook URLs carry the same
@@ -128,6 +140,8 @@ _QUOTED_SECRET = re.compile(
     # {"auth": ...}, {"session": ...} and {"passphrase": ...}
     # leaked while their unquoted forms redacted.
     r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""pin|cvv2?|cvc|security[_-]?code|"""
+    r"""verification[_-]?code|auth[_-]?code|"""
     r"""set-cookie|passphrase|passcode|totp)"""
     # An escaped quote inside the value ended the match
     # early and left the rest of the secret in the ledger:
@@ -181,7 +195,12 @@ _CLI_SECRET = re.compile(
     r"|(\b[A-Za-z0-9_]*_(?:secret|token|password|passwd|"
     r"api_key)[A-Za-z0-9_]*\s*(?:[:=]\s*)?)\S+"
     r"|(\blogin\s+\S+\s+password\s+)\S+"
-    r"|(\bpassword\s+is\s+)\S+")
+    r"|(\bpassword\s+is\s+)\S+"
+    # "the secret is ...", "api key is ..." and friends:
+    # only the password spelling of the sentence was read.
+    r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
+    r"private[_ -]?key|signing[_ -]?key|passphrase|"
+    r"client[_ -]?secret)\s+is\s+)\S+")
 
 
 # Dotted groups are how cards are typed into notes

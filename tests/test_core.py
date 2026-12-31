@@ -584,5 +584,31 @@ class Round30LedgerAndSummaryTests(unittest.TestCase):
                 record(root, title="one")
 
 
+class TestShortCredentialNames(unittest.TestCase):
+    def test_pin_cvv_and_code_keys_redact(self):
+        for text in ("pin=9876", "pin: 9876", "card_pin=9876",
+                     '"cvv": "123"', "cvc: 456", "cvv2=123",
+                     "security_code=123",
+                     "verification_code=123456",
+                     "2fa_code=123456", "mfa_code: 123456",
+                     "one_time_code=123456",
+                     "auth_code=abcdef123"):
+            out = redact(text)
+            self.assertIn("[redacted]", out, text)
+            self.assertNotRegex(out, r"\d{3,}", text)
+        # Prose with the same letters stays prose.
+        self.assertEqual(redact("spinning=fast"), "spinning=fast")
+        self.assertEqual(redact("pin the version 1.2.3"),
+                         "pin the version 1.2.3")
+
+    def test_secret_is_sentence_redacts(self):
+        for text in ("the secret is abcdef123456",
+                     "api key is abcdef123456",
+                     "access key: abcdef123456",
+                     "signing key is abcdef123456",
+                     "token is abcdef123456"):
+            self.assertNotIn("abcdef123456", redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
