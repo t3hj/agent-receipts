@@ -200,7 +200,11 @@ _CLI_SECRET = re.compile(
     # only the password spelling of the sentence was read.
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
-    r"client[_ -]?secret)\s+is\s+)\S+")
+    r"client[_ -]?secret)\s+is\s+)\S+"
+    # The spaced key with a colon: "access key: ..." had
+    # neither the key=value shape nor the sentence form.
+    r"|(\b(?:api key|access key|private key|signing key|"
+    r"client secret)\s*[:=]\s*)\S+")
 
 
 # Dotted groups are how cards are typed into notes
