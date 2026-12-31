@@ -14,10 +14,14 @@ def _parse_test(spec: str) -> dict:
     if "=" not in spec:
         raise argparse.ArgumentTypeError("test must look like 'command=exit_code'")
     command, _, code = spec.rpartition("=")
-    return {"command": command, "exit_code": int(code)}
+    try:
+        return {"command": command, "exit_code": int(code)}
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            "test exit code must be an integer, e.g. 'pytest=0'")
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-receipts",
                                      description="Proof ledger for coding-agent work")
     parser.add_argument("--root", default=".", help="repository root (default: .)")
@@ -87,6 +91,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -18,9 +18,19 @@ class ReceiptTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_empty_ledger_verifies(self):
+    def test_empty_ledger_fails_verification(self):
+        # No receipts means no proof; CI must not pass on an empty ledger.
         ok, problems = verify(self.root)
-        self.assertTrue(ok, problems)
+        self.assertFalse(ok)
+        self.assertTrue(any("no receipts" in p for p in problems))
+
+    def test_malformed_ledger_fails_without_traceback(self):
+        path = ledger_path(self.root)
+        path.parent.mkdir(parents=True)
+        path.write_text("not json\n")
+        ok, problems = verify(self.root)
+        self.assertFalse(ok)
+        self.assertTrue(any("line 1" in p for p in problems))
 
     def test_record_and_chain(self):
         record(self.root, title="First", tests=[{"command": "pytest", "exit_code": 0}])

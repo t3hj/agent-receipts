@@ -51,7 +51,19 @@ def read_receipts(root: Path) -> list[dict]:
     path = ledger_path(root)
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    receipts = []
+    for number, line in enumerate(path.read_text().splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            receipt = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"{path} line {number}: not valid JSON ({exc.msg})") from exc
+        if not isinstance(receipt, dict):
+            raise ValueError(f"{path} line {number}: receipt is not a JSON object")
+        receipts.append(receipt)
+    return receipts
 
 
 def git_info(root: Path) -> dict:
@@ -103,7 +115,14 @@ def record(root: Path, *, title: str, summary: str = "",
 def verify(root: Path) -> tuple[bool, list[str]]:
     """Check index order, hash chain and per-receipt hashes."""
     problems: list[str] = []
-    receipts = read_receipts(root)
+    try:
+        receipts = read_receipts(root)
+    except ValueError as exc:
+        return (False, [str(exc)])
+    if not receipts:
+        # An empty or missing ledger proves nothing. Passing here would
+        # let CI go green on a repository with no receipts at all.
+        return (False, [f"no receipts found at {ledger_path(root)}"])
     prev = GENESIS
     for i, r in enumerate(receipts):
         if r.get("index") != i:
