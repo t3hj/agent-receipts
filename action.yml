@@ -2,7 +2,7 @@ name: Verify Agent Receipts
 description: Verify the receipt ledger and print the latest receipt summary
 author: Tehj Patel
 branding:
-  icon: check-circle
+  icon: file-text
   color: green
 inputs:
   root:
@@ -10,11 +10,11 @@ inputs:
     required: false
     default: "."
   expect-head:
-    description: Head hash recorded elsewhere; catches deletion of the newest receipts
+    description: Full 64-character head hash recorded elsewhere; catches deletion of the newest receipts
     required: false
     default: ""
   expect-count:
-    description: Receipt count recorded elsewhere
+    description: Receipt count recorded elsewhere, as a whole number
     required: false
     default: ""
 runs:
