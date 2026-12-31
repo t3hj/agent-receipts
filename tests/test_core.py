@@ -263,6 +263,18 @@ class ReceiptTests(unittest.TestCase):
         path.write_text(_json.dumps(bad) + "\n")
         self.assertFalse(verify(self.root)[0])
 
+    def test_summary_and_list_text_is_inert(self):
+        receipt = record(
+            self.root, title="safe\u202eevil\x1b[31m\n# forged")
+        text = markdown_summary(receipt)
+        self.assertNotIn("\u202e", text)
+        self.assertNotIn("\x1b", text)
+        self.assertNotIn("\n# forged", text)
+        # A head built directly into a dict cannot break out of
+        # its backticks either.
+        receipt["git"]["head"] = "`\n# PWNED"
+        self.assertNotIn("\n# PWNED", markdown_summary(receipt))
+
     def test_record_refuses_input_verify_would_reject(self):
         for kwargs in ({"title": "   "}, {"title": None},
                        {"title": "x", "urls": "https://example.com"},

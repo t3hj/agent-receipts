@@ -374,8 +374,16 @@ def _flat(text: str) -> str:
     # Flattened is not the same as inert: a title holding
     # [click](https://...) or <a href=...> rendered as a live
     # link in the summary a reviewer reads as proof. Escape the
-    # characters that open links, images and raw HTML.
-    flat = " ".join(str(text).split()).replace("`", "'")
+    # characters that open links, images and raw HTML, and drop
+    # control/bidi characters: an ANSI escape recoloured the
+    # terminal list, and a right-to-left override made the
+    # summary read as different words than it held.
+    cleaned = "".join(
+        char for char in str(text)
+        if char in "\t\n\r" or (ord(char) >= 0x20 and ord(char) != 0x7F
+                                and not 0x202A <= ord(char) <= 0x202E
+                                and not 0x2066 <= ord(char) <= 0x2069))
+    flat = " ".join(cleaned.split()).replace("`", "'")
     for char in "\\[]<>":
         flat = flat.replace(char, "\\" + char)
     return flat
@@ -388,7 +396,10 @@ def markdown_summary(receipt: dict) -> str:
         lines += [_flat(receipt["summary"]), ""]
     git = receipt.get("git") or {}
     if git.get("head"):
-        lines.append(f"- Head commit: `{git['head'][:12]}`")
+        # Flattened like every other field: verify() now insists
+        # on a hex head, but a summary built directly from a
+        # dict must not let one break out of the backticks.
+        lines.append(f"- Head commit: `{_flat(str(git['head'])[:12])}`")
     if git.get("changed_files"):
         lines.append(f"- Files changed: {len(git['changed_files'])}")
     for t in receipt.get("tests", []):

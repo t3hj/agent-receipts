@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .core import ledger_path, markdown_summary, read_receipts, record, verify
+from .core import (_flat, ledger_path, markdown_summary, read_receipts,
+                   record, verify)
 
 
 def _parse_test(spec: str) -> dict:
@@ -98,8 +99,10 @@ def _main(argv: list[str] | None = None) -> int:
             print(markdown_summary(receipts[-1]), end="")
         else:
             for r in receipts:
-                print(f"#{r['index']} {r['timestamp']} {r['title']} "
-                      f"[{r['hash'][:12]}]")
+                # Flattened: a title with a newline or an ANSI
+                # escape forged extra receipt lines in the list.
+                print(f"#{r['index']} {_flat(r['timestamp'])} "
+                      f"{_flat(r['title'])} [{r['hash'][:12]}]")
         return 0
 
     return 2
