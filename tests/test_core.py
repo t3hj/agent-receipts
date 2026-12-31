@@ -350,6 +350,38 @@ class ReceiptTests(unittest.TestCase):
                 record(self.root, title="x")
             self.assertFalse((Path(outside) / "created.yml").exists())
 
+    def test_ledger_symlink_inside_the_repo_is_refused(self):
+        # Inside the repository passed the old check: a ledger
+        # symlink to an empty in-repo file had receipt JSON
+        # appended into it, and a directory symlink wrote the
+        # ledger into docs/ instead.
+        import os
+
+        if not hasattr(os, "symlink"):
+            self.skipTest("no symlinks")
+        victim = self.root / "empty.yml"
+        victim.write_text("")
+        path = ledger_path(self.root)
+        path.parent.mkdir(parents=True)
+        path.symlink_to(victim)
+        with self.assertRaises(ValueError):
+            record(self.root, title="x")
+        self.assertEqual(victim.read_text(), "")
+        path.unlink()
+        path.parent.rmdir()
+        (self.root / "docs").mkdir()
+        path.parent.symlink_to(self.root / "docs")
+        with self.assertRaises(ValueError):
+            record(self.root, title="x")
+        self.assertFalse((self.root / "docs" / "receipts.jsonl").exists())
+
+    def test_cli_os_errors_are_clean_errors(self):
+        # A ledger directory that is a file raised a traceback
+        # from init instead of the clean error every other bad
+        # input gets.
+        (self.root / ".agent-receipts").write_text("not a directory")
+        self.assertEqual(main(["--root", str(self.root), "init"]), 2)
+
 
     def test_redaction_covers_command_lines_and_passphrases(self):
         samples = [

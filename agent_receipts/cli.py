@@ -112,7 +112,11 @@ def _main(argv: list[str] | None = None) -> int:
 def main(argv: list[str] | None = None) -> int:
     try:
         return _main(argv)
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
+        # A ledger directory that is a file, an unwritable
+        # root, a --run-test in a missing directory: these
+        # raised a traceback where every other bad input
+        # gets a clean error and exit 2.
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

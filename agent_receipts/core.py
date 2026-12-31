@@ -164,14 +164,19 @@ def check_ledger_path(root: Path) -> Path:
     or it does not live at all."""
     path = ledger_path(root)
     root_resolved = Path(root).resolve()
-    for candidate in (path.parent, path):
-        if candidate.is_symlink():
-            resolved = candidate.resolve()
-            if resolved != root_resolved \
-                    and root_resolved not in resolved.parents:
-                raise ValueError(
-                    f"refusing to use a ledger symlink that "
-                    f"points outside the repository: {candidate}")
+    # Inside the repository is not safe enough: a ledger
+    # symlink to an empty in-repo file (a workflow, a config)
+    # passed the outside check and recording appended receipt
+    # JSON into that file. The ledger resolves to its own
+    # path or it is refused; the root itself may still be
+    # reached through a symlink.
+    expected = (root_resolved / LEDGER_DIR,
+                root_resolved / LEDGER_DIR / LEDGER_FILE)
+    for candidate, want in zip((path.parent, path), expected):
+        if candidate.is_symlink() and candidate.resolve() != want:
+            raise ValueError(
+                f"refusing to use a ledger symlink that "
+                f"points elsewhere: {candidate}")
     return path
 
 
