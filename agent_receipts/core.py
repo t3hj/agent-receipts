@@ -238,15 +238,16 @@ _CLI_SECRET = re.compile(
     r"client secret)\s*[:=]\s*)\S+")
 
 
-# Dotted groups are how cards are typed into notes
-# (4111.1111.1111.1111); the Luhn gate keeps order ids.
-_CARD = re.compile(r"\b(?:\d[ .-]?){12,18}\d\b")
+# Dotted/underscored groups are how cards are typed into
+# notes (4111.1111.1111.1111, 4111_1111_...); the Luhn
+# gate keeps order ids.
+_CARD = re.compile(r"\b(?:\d[ ._-]?){12,18}\d\b")
 # IBANs are case-insensitive identifiers: the lowercase
 # form walked past an uppercase-only pattern. The mod-97
 # gate keeps ordinary words readable.
 _IBAN = re.compile(
-    r"\b[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]{4}){2,7}"
-    r"(?:[ ]?[A-Za-z0-9]{1,3})?\b")
+    r"\b[A-Za-z]{2}\d{2}(?:[ -]?[A-Za-z0-9]{4}){2,7}"
+    r"(?:[ -]?[A-Za-z0-9]{1,3})?\b")
 
 
 def _redact_payment(text: str) -> str:
@@ -269,7 +270,7 @@ def _redact_payment(text: str) -> str:
         return "[redacted]" if total % 10 == 0 else match.group(0)
 
     def iban(match):
-        compact = match.group(0).replace(" ", "")
+        compact = match.group(0).replace(" ", "").replace("-", "")
         rearranged = compact[4:] + compact[:4]
         numeric = "".join(
             str(int(char, 36)) for char in rearranged)
@@ -299,6 +300,17 @@ def _redact_payment(text: str) -> str:
         r"(?i)\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?"
         r"\d{2} ?\d{2} ?[A-D]\b",
         "[redacted]", out)
+    # Labelled identity documents/dates are the same class
+    # as the SSN/NI numbers above; unlabelled dates and
+    # document-shaped order ids stay readable.
+    out = re.sub(
+        r"(?i)\b(passport\s*(?:number|no\.?|#)?\s*[:#]?\s*)"
+        r"[A-Za-z0-9]{6,12}\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b((?:date of birth|dob|born)\s*[:#]?\s*)"
+        r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b",
+        r"\1[redacted]", out)
     return out
 
 

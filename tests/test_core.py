@@ -637,6 +637,14 @@ class TestShortCredentialNames(unittest.TestCase):
                 ("NI AB123456C", "AB123456C"),
                 ("AB 12 34 56 C", "AB 12 34 56 C")):
             self.assertNotIn(secret, redact(text), text)
+        for text, secret in (
+                ("card 4111_1111_1111_1111 end",
+                 "4111_1111_1111_1111"),
+                ("iban GB29-NWBK-6016-1331-9268-19 end",
+                 "GB29-NWBK"),
+                ("passport number: XUK1234567", "XUK1234567"),
+                ("date of birth: 01/02/2000", "01/02/2000")):
+            self.assertNotIn(secret, redact(text), text)
         # Unlabelled numbers are order ids, kept readable.
         self.assertEqual(redact("order 12345678 shipped"),
                          "order 12345678 shipped")
