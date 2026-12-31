@@ -19,20 +19,43 @@ LEDGER_FILE = "receipts.jsonl"
 GENESIS = "0" * 64
 
 _SECRET_PATTERNS = [
-    re.compile(r"(?i)(api[_-]?key|token|secret|password|passwd|auth)\s*[:=]\s*\S+"),
+    # key=value / key: value where the key names a secret, including
+    # compound keys such as aws_secret_access_key or client_secret.
+    re.compile(r"(?i)[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
+               r"private[_-]?key|secret|token|password|passwd)"
+               r"[A-Za-z0-9_-]*\s*[:=]\s*\S+"),
     re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}"),
+    # JSON web tokens: three base64url parts, header starts with eyJ.
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
     re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
 ]
 _URL_CREDENTIALS = re.compile(r"(https?://)[^/@\s:]+:[^/@\s]+@")
+# Sensitive query parameters, including the short-lived code in a
+# sign-in callback URL.
+_URL_QUERY_SECRET = re.compile(
+    r"(?i)([?&](?:code|access_token|refresh_token|id_token|api_key|"
+    r"token|secret|password)=)[^&\s]+")
+_AUTH_HEADER = re.compile(r"(?i)\b(authorization\s*:\s*)(?:basic|bearer)\s+\S+")
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}")
+_PRIVATE_KEY = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+    re.S)
 
 
 def redact(text: str) -> str:
-    """Strip likely secrets and email addresses from recorded text."""
-    out = text
+    """Strip likely secrets and email addresses from recorded text.
+
+    Best effort, not a guarantee: it covers common key shapes, but a
+    secret with no recognisable label can still slip through, so do
+    not paste credentials into a receipt in the first place.
+    """
+    out = _PRIVATE_KEY.sub("[redacted private key]", text)
     out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
+    out = _URL_QUERY_SECRET.sub(r"\1[redacted]", out)
+    out = _AUTH_HEADER.sub(r"\1[redacted]", out)
+    out = _BEARER.sub("Bearer [redacted]", out)
     for pat in _SECRET_PATTERNS:
         out = pat.sub(lambda m: m.group(0).split("=")[0].split(":")[0] + "=[redacted]"
                       if ("=" in m.group(0) or ":" in m.group(0)) else "[redacted]", out)

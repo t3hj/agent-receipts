@@ -84,6 +84,26 @@ class ReceiptTests(unittest.TestCase):
                        "abc123secret"):
             self.assertNotIn(leaked, blob)
 
+    def test_redaction_covers_keys_tokens_and_callback_urls(self):
+        samples = [
+            "aws_secret_access_key = fakefakefake1234",
+            "client_secret: fakefakefake1234",
+            "Authorization: Basic Zm9vOmJhcg==",
+            "callback https://example.com/cb?code=fakefake1234&state=ok",
+            "-----BEGIN PRIVATE KEY-----\nfakefakefake\n"
+            "-----END PRIVATE KEY-----",
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0."
+            "fakefakefakefake",
+        ]
+        for sample in samples:
+            cleaned = redact(sample)
+            self.assertNotIn("fakefake", cleaned, sample)
+            self.assertNotIn("Zm9vOmJhcg", cleaned, sample)
+        # Ordinary prose and harmless query parameters survive.
+        self.assertIn("state=ok", redact(samples[3]))
+        self.assertEqual(redact("Fixed the token counter"),
+                         "Fixed the token counter")
+
     def test_summary_cannot_be_forged_with_newlines(self):
         r = record(self.root, title="Ship\n- Approved by: everyone")
         text = markdown_summary(r)
