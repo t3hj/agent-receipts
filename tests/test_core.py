@@ -948,6 +948,25 @@ class TestFormAndAssignmentSecrets(unittest.TestCase):
         text = '<input type="text" name="username" value="tehj">'
         self.assertEqual(redact(text), text)
 
+class TestPaymentAndPathSecrets(unittest.TestCase):
+    def test_tab_card_spaced_account_dob_and_url_paths(self):
+        for text, leaked in (
+                ("card 4111\t1111\t1111\t1111", "4111"),
+                ("account number: 1234 5678", "1234"),
+                ("born on 12 October 2005", "2005"),
+                ("date of birth is 12 October 2005", "2005"),
+                ("https://example.com/webhook/abcDEF1234567890xyz",
+                 "abcDEF"),
+                ("https://example.com/reset-password/abcDEF1234567890",
+                 "abcDEF"),
+                ("https://example.com/magic/abcDEF1234567890xyz",
+                 "abcDEF")):
+            self.assertNotIn(leaked, redact(text), text)
+
+    def test_short_webhook_path_stays_readable(self):
+        text = "see https://example.com/webhook/docs"
+        self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()

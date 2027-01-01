@@ -342,7 +342,7 @@ _CODE_LABEL = re.compile(
 # Dotted/underscored/slashed groups are how cards are typed
 # into notes (4111.1111.1111.1111, 4111_1111_...,
 # 4111/1111/...); the Luhn gate keeps order ids.
-_CARD = re.compile(r"\b(?:\d[ ._/ -]?){12,18}\d\b")
+_CARD = re.compile(r"\b(?:\d[ ._/ \t-]?){12,18}\d\b")
 # IBANs are case-insensitive identifiers: the lowercase
 # form walked past an uppercase-only pattern, and the
 # dotted/underscored groupings past a space/hyphen one.
@@ -389,7 +389,8 @@ def _redact_payment(text: str) -> str:
         r"(?i)\b(sort[ -]?code\s*[:#]?\s*)\d{2}[- ]\d{2}[- ]\d{2}\b",
         r"\1[redacted]", out)
     out = re.sub(
-        r"(?i)\b(account\s*(?:number|no\.?|#)?\s*[:#]?\s*)\d{8}\b",
+        r"(?i)\b(account\s*(?:number|no\.?|#)?\s*[:#]?\s*)"
+        r"(?:\d{8}|\d{4}[ -]\d{4})\b",
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b(routing\s*(?:number|no\.?)?\s*[:#]?\s*)\d{9}\b",
@@ -414,7 +415,7 @@ def _redact_payment(text: str) -> str:
         r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){0,3}\b",
         r"\1[redacted]", out)
     out = re.sub(
-        r"(?i)\b((?:date of birth|dob|born)\s*[:#]?\s*)"
+        r"(?i)\b((?:date of birth|dob|born)(?:\s+(?:on|is))?\s*[:#]?\s*)"
         r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b",
         r"\1[redacted]", out)
     # Month-name dates are the same date of birth written
@@ -425,7 +426,7 @@ def _redact_payment(text: str) -> str:
              r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|"
              r"dec(?:ember)?)")
     out = re.sub(
-        r"(?i)\b((?:date of birth|dob|born)\s*[:#]?\s*)"
+        r"(?i)\b((?:date of birth|dob|born)(?:\s+(?:on|is))?\s*[:#]?\s*)"
         r"(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?" + month +
         r"\s+\d{4}|" + month + r"\s+\d{1,2}(?:st|nd|rd|th)?,?"
         r"\s+\d{4})\b",
@@ -638,6 +639,14 @@ def redact(text: str) -> str:
         lambda m: next(g for g in m.groups() if g) + "[redacted]", out)
     out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
     out = _URL_QUERY_SECRET.sub(r"\1[redacted]", out)
+    # A webhook/magic/reset URL carries its credential as
+    # the path segment, with no ?name= for the query
+    # pattern: /webhook/<token> and /reset-password/<token>
+    # published whole. Short path words stay readable.
+    out = re.sub(
+        r"(?i)(/(?:webhooks?|hooks|magic|reset-password|"
+        r"password-reset)/)[A-Za-z0-9._\-]{12,}",
+        r"\1[redacted]", out)
     out = _AUTH_HEADER.sub(r"\1[redacted]", out)
     out = _COOKIE.sub(
         lambda m: (m.group(1) + "[redacted]") if m.group(1)
