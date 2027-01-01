@@ -575,9 +575,17 @@ _QUOTED_VALUE = re.compile(
 # command: --password value, curl -u user:pass, sshpass -p
 # value, mysql -pvalue. None carries the key=value shape.
 _CLI_SECRET = re.compile(
-    r"(?i)(--[a-z0-9-]*?(?:password|passwd|passphrase|passcode|"
-    r"token|api[-_]?key|secret|credential)"
-    r"(?!(?:ary|ism|less|ship)\b)[a-z0-9-]*(?:=|\s+))\S+"
+    # --with-token, --askpass and the *-on-stdin /
+    # *-password-stdin flags are booleans: the generic
+    # flag pattern ate the next word (a hostname, or
+    # nothing) as their value and left the credential
+    # fed on stdin standing. --authkey/--authtoken are
+    # the same flag as --auth-key with no hyphen.
+    r"(?i)(--(?!(?:with-token|askpass)\b)[a-z0-9-]*?"
+    r"(?:password|passwd|passphrase|passcode|"
+    r"token|api[-_]?key|secret|credential|authkey|authtoken)"
+    r"(?!(?:ary|ism|less|ship)\b)[a-z0-9-]*"
+    r"(?<!-stdin)(?:=|\s+))\S+"
     # --auth value, whole flag only (--author is prose).
     r"|(--auth(?:=|\s+))\S+"
     # A quoted value is several words: -p 'two words' kept
@@ -699,10 +707,19 @@ _CLI_SECRET = re.compile(
     # Redis AUTH, one or two arguments, and PowerShell's
     # -Password / ConvertTo-SecureString spellings carry
     # the same credential with no separator at all.
-    r"|(\bAUTH\s+(?:\S+\s+)?)"
-    r"(?=[^\s]*\d|[^\s]{10,})\S+"
-    r"|(-(?:Password|Passphrase|Token|Secret|ApiKey)"
-    r"(?:=|\s+))(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    # Redis AUTH, but not "gh/crane/doctl auth login ...":
+    # the two-argument form ate the word after login (a
+    # registry hostname, --with-token, --access-token) as
+    # the password and left the real credential standing.
+    r"|(\bAUTH\s+(?!(?:login|init|register|status|logout|"
+    r"refresh|switch|token)\b)(?:\S+\s+)?)"
+    r"(?![-\s])(?=[^\s]*\d|[^\s]{10,})\S+"
+    # PowerShell's -Password, not the suffix of
+    # add-generic-password: that match ate "-a" and left
+    # the -w password standing (the security form below).
+    r"|((?<![A-Za-z0-9])-(?:Password|Passphrase|Token|"
+    r"Secret|ApiKey)(?:=|\s+))"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\bConvertTo-SecureString\s+(?:-String\s+)?)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     # The short-flag password forms every tutorial records:
@@ -762,12 +779,61 @@ _CLI_SECRET = re.compile(
     r"|(\blftp\b[^\r\n]*?\s-u\s*[^\s,]+,)\S+"
     r"|(\brabbitmqctl\s+add_user\s+\S+\s+)\S+"
     r"|(\betcdctl\s+user\s+add\s+[^\s:]+:)\S+"
-    # A password fed to sudo -S is the echo/herestring
-    # argument itself: "echo hunter2 | sudo -S ls" and
-    # "sudo -S <<< hunter2 ls" recorded it whole. Without
-    # -S the echo is just an echo and stays.
-    r"|(\becho\s+)(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|[^\r\n|]+?)"
-    r"(?=\s*\|\s*sudo\b[^\r\n]*?\s-S\b)"
+    # Positional and short-flag credentials the generic
+    # shapes miss: dscl/security (macOS account tools,
+    # whose password the label patterns ate around),
+    # pulumi's boolean --secret, package-manager config
+    # setters, composer/vault/ngrok positional tokens,
+    # smbclient's user%password, doctl's -t, the other
+    # registry logins' -p, twine/ncftp -p, gem --key and
+    # sonar.login.
+    r"|(\bdscl\b[^\r\n]*?\s-passwd\s+\S+\s+)"
+    r"\S+(?:\s+(?![-&;|])\S+)?"
+    r"|(\bsecurity\s+add-(?:generic|internet)-password\b"
+    r"[^\r\n]*?\s-w\s+)\S+"
+    r"|(\bpulumi\s+config\s+set\b[^\r\n]*?--secret\s+"
+    r"\S+\s+)\S+"
+    r"|(\bpulumi\s+config\s+set\s+(?:--\S+\s+)*\S+\s+)"
+    r"\S+(?=\s+--secret\b)"
+    r"|(\b(?:yarn|npm|pnpm)\s+config\s+set\s+"
+    r"\S*(?:token|password|secret|auth)\S*\s+)\S+"
+    r"|(\bcomposer\s+config\b[^\r\n]*?\b(?:github-oauth|"
+    r"gitlab-token|bitbucket-oauth)\.\S+\s+)\S+"
+    r"|(\bcomposer\s+config\b[^\r\n]*?\bhttp-basic\.\S+"
+    r"\s+\S+\s+)\S+"
+    r"|(\bvault\s+login\s+)(?!-)\S+"
+    r"|(\bngrok\s+(?:config\s+add-authtoken|authtoken)"
+    r"\s+)\S+"
+    r"|(\bsmbclient\b[^\r\n]*?(?:-U|--user)(?:=|\s+)"
+    r"['\"]?[^\s%'\\\"]+(?:\\[^\s%'\\\"]+)?%)[^\s'\"]+"
+    r"|(\bdoctl\b[^\r\n]*?\s-t\s+)\S+"
+    r"|(\b(?:helm\s+registry|skopeo|oras|buildah|nerdctl|"
+    r"crane(?:\s+auth)?)\s+login\b[^\r\n]*?\s-p\s*)\S+"
+    r"|(\btwine\s+upload\b[^\r\n]*?\s-p\s+)\S+"
+    r"|(\bncftp\b[^\r\n]*?\s-p\s+)\S+"
+    r"|(\bgem\s+push\b[^\r\n]*?--key(?:=|\s+))\S+"
+    r"|(-Dsonar\.(?:login|password)=)\S+"
+    r"|(\bknife\s+(?:client|user)\s+create\s+\S+\s+)\S+"
+    r"|(\bchef-server-ctl\s+user-create\s+"
+    r"(?:\S+\s+){4})\S+"
+    # A password fed on stdin is the echo/printf argument
+    # itself: "echo hunter2 | sudo -S ls", the printf
+    # spelling, passwd --stdin, gh --with-token, pass
+    # insert -e, openconnect --passwd-on-stdin and the
+    # registry logins' --password-stdin all recorded it
+    # whole. Without the stdin flag the echo is just an
+    # echo and stays.
+    r"|(\b(?:echo\s+|printf\s+"
+    r"(?:(?:'[^'\r\n]*'|\"[^\"\r\n]*\")\s+(?=[^\s|])"
+    r"|(?=[^\s|]))))"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|[^\r\n|]+?)"
+    r"(?=\s*\|\s*(?:sudo\b[^\r\n]*?\s-S\b"
+    r"|passwd\b[^\r\n]*?--stdin\b"
+    r"|gh\s+auth\s+login\b[^\r\n]*?--with-token\b"
+    r"|pass\s+insert\b"
+    r"|openconnect\b[^\r\n]*?--passwd-on-stdin\b"
+    r"|(?:docker|podman|nerdctl|helm\s+registry)\s+login\b"
+    r"[^\r\n]*?--password-stdin\b))"
     r"|(\bsudo\b[^\r\n]*?\s-S\b[^\r\n]*?<<<\s*)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
 
