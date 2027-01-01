@@ -595,7 +595,7 @@ def _redact_payment(text: str) -> str:
     # shape: 07xxx, +44 7xxx and 0044 forms leaked beside
     # the labelled phone number.
     out = re.sub(
-        r"\b(?:\+44\s?|0044\s?|\(?0)7\d{3}\)?"
+        r"(?<!\d)(?:\+44\s?|0044\s?|\(?0)7\d{3}\)?"
         r"[ -]?\d{3}[ -]?\d{3}\b",
         "[redacted]", out)
     return out
