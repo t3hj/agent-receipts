@@ -760,15 +760,19 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
                 isinstance(item, str) for item in changed):
             bad("git.changed_files")
     tests = receipt.get("tests")
+    # A blank command "passed" and a blank URL was "verified
+    # live": empty proof fields verified as proof.
     if not isinstance(tests, list) or not all(
             isinstance(item, dict)
             and isinstance(item.get("command"), str)
+            and item["command"].strip()
             and _is_int(item.get("exit_code")) for item in tests):
         bad("tests")
     for field in ("verified_urls", "claims", "unverified"):
         value = receipt.get(field)
         if not isinstance(value, list) or not all(
-                isinstance(item, str) for item in value):
+                isinstance(item, str) and item.strip()
+                for item in value):
             bad(field)
     for field in ("prev_hash", "hash"):
         value = receipt.get(field)
@@ -819,12 +823,15 @@ def record(root: Path, *, title: str, summary: str = "",
                          ("unverified", unverified)):
         if value is not None and (not isinstance(value, list)
                                   or not all(isinstance(v, str)
+                                             and v.strip()
                                              for v in value)):
-            raise ValueError(f"{field} must be a list of strings")
+            raise ValueError(
+                f"{field} must be a list of non-empty strings")
     if tests is not None:
         if not isinstance(tests, list) or not all(
                 isinstance(t, dict)
                 and isinstance(t.get("command"), str)
+                and t["command"].strip()
                 and _is_int(t.get("exit_code")) for t in tests):
             raise ValueError(
                 "tests must be a list of {command, exit_code} with an "

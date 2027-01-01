@@ -766,6 +766,17 @@ class TestSummaryStructure(unittest.TestCase):
             self.assertNotIn("\n" + summary + "\n", text)
             self.assertIn("\\" + summary[0], text)
 
+class TestBlankProofFields(unittest.TestCase):
+    def test_blank_proof_is_not_proof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for kwargs in (
+                    {"tests": [{"command": " ", "exit_code": 0}]},
+                    {"urls": [""]}, {"claims": ["  "]},
+                    {"unverified": [""]}):
+                with self.assertRaises(ValueError):
+                    record(root, title="T", **kwargs)
+
 
 if __name__ == "__main__":
     unittest.main()
