@@ -1180,5 +1180,27 @@ class TestLabelledSentenceSecrets(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestProseWordsContainingKeywords(unittest.TestCase):
+    def test_author_and_secretary_stay_readable(self):
+        # Substring matching ate these whole; segment-exact
+        # header names keep the real credential headers.
+        for text in ("author: Tehj Patel",
+                     "authority: local council",
+                     "authorship: disputed",
+                     "secretary: Jane Smith",
+                     "tokenism: discussed",
+                     "passwordless: login enabled",
+                     "credentialing: process",
+                     "oauth: enabled"):
+            self.assertEqual(redact(text), text)
+        for text, leaked in (
+                ("Authorization: Bearer abc123456789", "abc123"),
+                ("proxy-authorization: Basic abc123", "abc123"),
+                ("x-custom-auth: abc123456", "abc123"),
+                ("private-token: abc123456", "abc123"),
+                ("secret_key: abc123456", "abc123")):
+            self.assertNotIn(leaked, redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()

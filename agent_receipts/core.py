@@ -31,6 +31,11 @@ _SECRET_PATTERNS = [
                # every one leaked verbatim, quoted or not.
                r"passphrase|passcode|totp|recovery[_-]?code|"
                r"backup[_-]?code|assertion)"
+               # "secretary:", "tokenism:" and
+               # "passwordless:" are prose words that
+               # contain a keyword, not key names.
+               r"(?!(?:ary|ariat|ism|less|ship|ised|ized|"
+               r"ising|izing)\b)"
                r"[A-Za-z0-9_-]*\s*[:=]\s*\S+"),
     # db_pass=, bind_pw=, user_pw=: the short suffix forms
     # every config file uses, past a pattern that only knew
@@ -211,11 +216,19 @@ _URL_QUERY_SECRET = re.compile(
 # Any header whose name says auth/token/secret/key carries
 # one too: X-Custom-Auth, Private-Token and Azure's
 # Ocp-Apim-Subscription-Key all walked past a fixed list.
+# Segment-exact header names: the substring form ate
+# "author:", "authority:", "authorship:" and
+# "credentialing:" whole, because auth/credential is a
+# substring of each. A credential header names its
+# segment ("x-custom-auth", "private-token",
+# "proxy-authorization"); camel forms (AuthToken:) are
+# read by the key patterns below.
 _AUTH_HEADER = re.compile(
-    r"(?i)\b((?:[a-z0-9-]*?(?:authorization|authentication|auth|"
-    r"token|secret|password|passwd|credential|api[-_]?key|"
-    r"access[-_]?key|subscription[-_]?key)"
-    r"[a-z0-9-]*|[a-z0-9]+-key)\s*:\s*)[^\r\n]+")
+    r"(?i)\b((?:(?:[a-z0-9]+-)*"
+    r"(?:authorization|authentication|authenticate|auth|"
+    r"token|secret|password|passwd|credentials?|api-key|"
+    r"access-key|subscription-key)"
+    r"(?:-[a-z0-9]+)*|[a-z0-9]+-key)\s*:\s*)[^\r\n]+")
 # A bare Basic credential with no header name in front of it.
 # The lookaheads keep ordinary prose ("Basic authentication")
 # intact: a base64 credential mixes case and digits.
