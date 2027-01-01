@@ -816,6 +816,34 @@ _CLI_SECRET = re.compile(
     r"|(\bknife\s+(?:client|user)\s+create\s+\S+\s+)\S+"
     r"|(\bchef-server-ctl\s+user-create\s+"
     r"(?:\S+\s+){4})\S+"
+    # Positional/short-flag credentials of the deploy and
+    # database tools: vercel env add ate the environment
+    # name as the API_KEY label's value and left the secret
+    # standing; cargo login and nuget setapikey/push take
+    # the token positionally; sqlcmd/osql/bcp/tsql/sqsh
+    # take -P; isql/iusql take DSN user password; certutil
+    # takes -p; keytool's -srcstorepass/-deststorepass
+    # leaked beside -storepass; dotnet nuget push takes
+    # -k; pass/gopass insert with a second positional is
+    # the password itself.
+    r"|(\bvercel\s+env\s+add\s+\S+\s+"
+    r"(?:production|preview|development)\s+)(?!<)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bcargo\s+login\s+"
+    r"(?:--registry(?:=\S+|\s+\S+)\s+)?)(?!-)\S+"
+    r"|(\bnuget\s+setapikey\s+)(?!-)\S+"
+    r"|(\bnuget\s+push\s+\S+\s+)(?!-)\S+"
+    r"|(\bdotnet\s+nuget\s+push\b[^\r\n]*?\s-k\s+)\S+"
+    r"|(\b(?:sqlcmd|osql|bcp|tsql|sqsh)\b[^\r\n]*?"
+    r"\s-P\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:isql|iusql)\b(?:\s+-\w+)*"
+    r"\s+(?!-)\S+\s+(?!-)\S+\s+)(?![-<])\S+"
+    r"|(\bcertutil\b[^\r\n]*?\s-p\s+)\S+"
+    r"|((?:^|\s)-(?:src|dest)(?:storepass|keypass)\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:pass|gopass)\s+insert\b"
+    r"(?:\s+-\w+)*\s+(?!-)\S+\s+)(?![-<])\S+"
     # A password fed on stdin is the echo/printf argument
     # itself: "echo hunter2 | sudo -S ls", the printf
     # spelling, passwd --stdin, gh --with-token, pass
@@ -833,8 +861,29 @@ _CLI_SECRET = re.compile(
     r"|pass\s+insert\b"
     r"|openconnect\b[^\r\n]*?--passwd-on-stdin\b"
     r"|(?:docker|podman|nerdctl|helm\s+registry)\s+login\b"
-    r"[^\r\n]*?--password-stdin\b))"
-    r"|(\bsudo\b[^\r\n]*?\s-S\b[^\r\n]*?<<<\s*)"
+    r"[^\r\n]*?--password-stdin\b"
+    # wrangler/firebase/fly/vercel secret setters read the
+    # value on stdin the same way; the echo argument is
+    # the secret and recorded whole.
+    r"|wrangler\s+secret\s+put\b"
+    r"|firebase\s+functions:secrets:set\b"
+    r"|fly(?:ctl)?\s+secrets\s+(?:import|set)\b"
+    r"|vercel\s+env\s+add\b))"
+    # The here-string spelling of the same stdin feed:
+    # only sudo -S was read, so a registry login, pass
+    # insert, wrangler/firebase/vercel secret setter fed
+    # with <<< recorded the password whole.
+    r"|(\b(?:sudo\b[^\r\n]*?\s-S\b"
+    r"|(?:docker|podman|nerdctl|buildah|"
+    r"helm\s+registry)\s+login\b"
+    r"[^\r\n]*?--password-stdin\b"
+    r"|(?:pass|gopass)\s+insert\b"
+    r"|wrangler\s+secret\s+put\b"
+    r"|firebase\s+functions:secrets:set\b"
+    r"|vercel\s+env\s+add\b"
+    r"|gh\s+auth\s+login\b[^\r\n]*?--with-token\b"
+    r"|passwd\b[^\r\n]*?--stdin\b)"
+    r"[^\r\n]*?<<<\s*)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
 
 
