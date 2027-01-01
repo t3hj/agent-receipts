@@ -1640,5 +1640,59 @@ class TestSamlSentenceAndAccountToolForms(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestCliFlagAndBareCodeForms(unittest.TestCase):
+    def test_short_flag_passwords_redact(self):
+        # ssh-keygen -P (old passphrase, both flags on one
+        # line), rar/unrar -p, openssl enc -k, keytool
+        # -storepass/-keypass space forms and az login -p
+        # leaked beside zip -P and 7z -pvalue.
+        for text, secret in (
+                ("ssh-keygen -t ed25519 -P Hunter2Pass -f key",
+                 "Hunter2Pass"),
+                ("rar a -pHunter2Pass archive.rar secret.txt",
+                 "Hunter2Pass"),
+                ("unrar x -p Hunter2Pass archive.rar",
+                 "Hunter2Pass"),
+                ("openssl enc -aes-256-cbc -k Hunter2Pass "
+                 "-in a -out b", "Hunter2Pass"),
+                ("az login -u admin@example.com "
+                 "-p Hunter2Pass", "Hunter2Pass")):
+            self.assertNotIn(secret, redact(text), text)
+        out = redact(
+            "ssh-keygen -p -P OldPass123 -N NewPass456 -f key")
+        self.assertNotIn("OldPass123", out)
+        self.assertNotIn("NewPass456", out)
+        out = redact(
+            "keytool -genkey -storepass Hunter2Pass "
+            "-keypass OtherPass456")
+        self.assertNotIn("Hunter2Pass", out)
+        self.assertNotIn("OtherPass456", out)
+
+    def test_bare_code_wifi_auth_and_ni_sentence_redact(self):
+        # _auth= (npmrc), a WIFI: QR P: field, sign-in /
+        # confirmation codes, a bare code:/2fa:/totp and
+        # "my NI number is ..." leaked beside their
+        # covered twins; status/error codes stay prose.
+        for text, secret in (
+                ("_auth=YWRtaW46SHVudGVyMlBhc3M=",
+                 "YWRtaW46SHVudGVyMlBhc3M="),
+                ("WIFI:T:WPA;S:HomeNet;P:Hunter2Pass;;",
+                 "Hunter2Pass"),
+                ("sign-in code 123456", "123456"),
+                ("confirmation code 123456", "123456"),
+                ("code: 123456", "123456"),
+                ("2fa: 123456", "123456"),
+                ("totp 123456", "123456"),
+                ("my NI number is AB123456C", "AB123456C"),
+                ("national insurance number is "
+                 "AB 12 34 56 C", "AB 12 34 56 C")):
+            self.assertNotIn(secret, redact(text), text)
+        for text in ("status code: 200",
+                     "error code: 123456",
+                     "exit code: 1", "author=tehj",
+                     "the code review is done"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
