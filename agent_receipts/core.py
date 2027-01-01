@@ -2744,7 +2744,26 @@ def _is_verified_url(value) -> bool:
         return False
     if parts.username or parts.password:
         return False
-    return parts.scheme in ("http", "https") and bool(hostname)
+    if parts.scheme not in ("http", "https") or not hostname:
+        return False
+    # A host no resolver accepts is not a checked page:
+    # "https://-bad-.com", "https://example..com" and
+    # "https://.example.com" verified clean beside a
+    # real link. IP literals and a trailing root dot
+    # stay; empty, overlong or hyphen-edged labels do not.
+    if ":" in hostname:  # IPv6 literal, urlsplit-checked
+        return True
+    host = hostname[:-1] if hostname.endswith(".") \
+        else hostname
+    if not host or len(host) > 253:
+        return False
+    return all(
+        0 < len(label) <= 63
+        and not label.startswith("-")
+        and not label.endswith("-")
+        and all(char.isalnum() or char in "-_"
+                for char in label)
+        for label in host.split("."))
 
 
 def _shape_problems(receipt: dict, index: int) -> list[str]:
