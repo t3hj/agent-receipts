@@ -492,7 +492,7 @@ _ESCAPED_QUOTED_SECRET = re.compile(
 # os.putenv('API_KEY', '...') all leaked whole. A
 # non-secret key (PATH) and a one-argument getenv stay.
 _TWO_ARG_SECRET = re.compile(
-    r"""(?i)\b((?:setenvironmentvariable|setdefault|putenv|"""
+    r"""(?i)\b((?:setenvironmentvariable|setdefault|putenv|setproperty|"""
     r"""setenv)\s*\(\s*(["'])[A-Za-z0-9_-]*"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
     r"""token|password|passwd|pwd|credentials?|auth|session|"""
@@ -580,14 +580,21 @@ _CLI_SECRET = re.compile(
     # flag pattern ate the next word (a hostname, or
     # nothing) as their value and left the credential
     # fed on stdin standing. --authkey/--authtoken are
-    # the same flag as --auth-key with no hyphen.
+    # the same flag as --auth-key with no hyphen. A
+    # boolean --token-auth/--secret-name flag ate the
+    # following --password flag itself as its value and
+    # left the password standing: a value starting with
+    # -- is the next flag, not a credential. --otp,
+    # --setup-key, --auth-key and flatpak's
+    # --authenticator-arg carry the same credential.
     r"(?i)(--(?!(?:with-token|askpass)\b)[a-z0-9-]*?"
     r"(?:password|passwd|passphrase|passcode|"
-    r"token|api[-_]?key|secret|credential|authkey|authtoken)"
+    r"token|api[-_]?key|secret|credential|authkey|authtoken|"
+    r"auth[-_]?key|setup[-_]?key|otp|authenticator-arg)"
     r"(?!(?:ary|ism|less|ship)\b)[a-z0-9-]*"
-    r"(?<!-stdin)(?:=|\s+))\S+"
+    r"(?<!-stdin)(?:=|\s+))(?!--)\S+"
     # --auth value, whole flag only (--author is prose).
-    r"|(--auth(?:=|\s+))\S+"
+    r"|(--auth(?:=|\s+))(?!--)\S+"
     # A quoted value is several words: -p 'two words' kept
     # "words" under a \S+ match. A quoted user:password
     # pair is the same: -u "admin:two words" kept "words"
@@ -702,7 +709,11 @@ _CLI_SECRET = re.compile(
     r"ssh[_ -]?key|deploy[_ -]?key|licen[cs]e[_ -]?key|"
     r"activation[_ -]?key|product[_ -]?key)"
     r"(?:\s+|\s*[:=]\s*))"
-    r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
+    # "update-password --current-password hunter2": the
+    # label ate the flag as its ten-plus-character value
+    # and stranded the password. A value starting with
+    # -- is the next flag, not a credential.
+    r"(?!--)(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
     r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
     # Redis AUTH, one or two arguments, and PowerShell's
     # -Password / ConvertTo-SecureString spellings carry
@@ -717,9 +728,12 @@ _CLI_SECRET = re.compile(
     # PowerShell's -Password, not the suffix of
     # add-generic-password: that match ate "-a" and left
     # the -w password standing (the security form below).
-    r"|((?<![A-Za-z0-9])-(?:Password|Passphrase|Token|"
+    # The lookbehind also refuses a hyphen: "-password"
+    # inside "--password --verbose hunter2" matched here
+    # and ate the next flag as its value.
+    r"|((?<![A-Za-z0-9-])-(?:Password|Passphrase|Token|"
     r"Secret|ApiKey)(?:=|\s+))"
-    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|(?!--)\S+)"
     r"|(\bConvertTo-SecureString\s+(?:-String\s+)?)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     # The short-flag password forms every tutorial records:
@@ -877,6 +891,53 @@ _CLI_SECRET = re.compile(
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\bipmitool\b[^\r\n]*?\s(?-i:-P)\s+)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    # The next positional/short-flag family leaked whole:
+    # rabbitmqctl change_password (add_user was read; the
+    # label pattern ate the username and stranded the new
+    # password), mosquitto's --pw and mosquitto_passwd -b,
+    # bw login/unlock, cf login -p, swift -K, mc alias
+    # set's secret key, hatch publish -a, perforce/p4
+    # login -p and the global p4 -P, tfvc's /login:user,pass,
+    # Oracle's user/pass@db positional, db2's USING clause,
+    # nodetool -pw, cypher-shell -p, vault operator unseal
+    # and cloudflared service install's tunnel token.
+    r"|(\brabbitmqctl\s+change_password\s+\S+\s+)\S+"
+    r"|(\bmosquitto_(?:pub|sub)\b[^\r\n]*?\s--pw(?:=|\s+))"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bmosquitto_passwd\s+-b\s+\S+\s+\S+\s+)\S+"
+    r"|(\bbw\s+login\s+(?!-)\S+@\S+\s+)(?!-)\S+"
+    r"|(\bbw\s+unlock\s+)(?!-)\S+"
+    r"|(\bcf\s+login\b[^\r\n]*?\s-p\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bswift\b[^\r\n]*?\s(?-i:-K)\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bmc\s+alias\s+set\s+\S+\s+\S+\s+\S+\s+)(?!-)\S+"
+    r"|(\bhatch\s+publish\b[^\r\n]*?\s-a\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:perforce|p4)\s+login\b[^\r\n]*?\s-p\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bp4\b[^\r\n]*?\s(?-i:-P)\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:tfvc|tf)\b[^\r\n]*?/login:[^,\s]+,)[^\s]+"
+    r"|(\b(?:sqlplus|expdp|impdp)\s+(?:-\w+\s+)*"
+    r"[\w$#]+/)[^\s@]+(?=@)"
+    r"|(\bsqlldr\b[^\r\n]*?\buserid=[\w$#]+/)[^\s@]+(?=@)"
+    r"|(\bdb2\s+connect\b[^\r\n]*?\busing\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bnodetool\b[^\r\n]*?\s-pw\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bcypher-shell\b[^\r\n]*?\s-p\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bvault\s+operator\s+unseal\s+)(?!-)\S+"
+    r"|(\bcloudflared\s+service\s+install\s+)(?!-)\S+"
+    # bundle config set <host> user:token is the registry
+    # credential, and the bare-token spelling beside it;
+    # the path form (set path vendor/bundle) and a mirror
+    # URL value stay readable.
+    r"|(\bbundle\s+config\s+set\s+(?:--\w+\s+)*"
+    r"[\w.-]*\.[\w.-]+\s+)"
+    r"(?:[^\s:]+:\S+|(?![^\s]*://)"
+    r"(?=[^\s]*\d|[^\s]{10,})\S+)"
     # A password fed on stdin is the echo/printf argument
     # itself: "echo hunter2 | sudo -S ls", the printf
     # spelling, passwd --stdin, gh --with-token, pass
@@ -906,6 +967,11 @@ _CLI_SECRET = re.compile(
     r"|gcloud\s+secrets\s+(?:create|versions\s+add)\b"
     r"[^\r\n]*?--data-file=-(?![\w-])"
     r"|az\s+keyvault\s+secret\s+set\b[^\r\n]*?--value\s+@-"
+    # docker/podman secret create and az devops login
+    # read the secret/PAT on stdin the same way; the
+    # echo argument recorded whole beside sudo -S.
+    r"|(?:docker|podman)\s+secret\s+create\b"
+    r"|az\s+devops\s+login\b"
     r"|vercel\s+env\s+add\b))"
     # The here-string spelling of the same stdin feed:
     # only sudo -S was read, so a registry login, pass
@@ -921,6 +987,8 @@ _CLI_SECRET = re.compile(
     r"|gcloud\s+secrets\s+(?:create|versions\s+add)\b"
     r"[^\r\n]*?--data-file=-(?![\w-])"
     r"|vercel\s+env\s+add\b"
+    r"|(?:docker|podman)\s+secret\s+create\b"
+    r"|az\s+devops\s+login\b"
     r"|gh\s+auth\s+login\b[^\r\n]*?--with-token\b"
     r"|passwd\b[^\r\n]*?--stdin\b)"
     r"[^\r\n]*?<<<\s*)"
@@ -1112,7 +1180,10 @@ def _redact_payment(text: str) -> str:
     out = re.sub(
         r"(?i)\b((?:mobile|phone|telephone|tel)"
         r"(?:\s+number)?\s*(?:is\s*)?[:=#]?\s*)"
-        r"(\+?\d[\d ]{8,}\d)\b",
+        # The parenthesised/dashed spelling is the same
+        # number: "phone: +1 (415) 555-0132" leaked beside
+        # the spaced form.
+        r"(\+?\(?\d[\d ().-]{8,}\d)\b",
         _phone, out)
     out = re.sub(
         r"(?i)\b((?:date of birth|dob|born)(?:\s+(?:on|is))?\s*[:#]?\s*)"
@@ -1201,6 +1272,20 @@ def _redact_payment(text: str) -> str:
     out = re.sub(
         r"(?<!\d)(?:\+44\s?|0044\s?|\(?0)7\d{3}\)?"
         r"[ -]?\d{3}[ -]?\d{3}\b",
+        "[redacted]", out)
+    # A bare UK landline is the same personal data:
+    # "(020) 7946 0958", "020 7946 0958" and "+44 20 7946
+    # 0958" leaked beside the mobile forms, as did the
+    # dashed North American shape. The grouped shape is
+    # the gate; a bare digit run stays an order id.
+    out = re.sub(
+        r"(?<!\d)(?:(?:\+44|0044)[ -]?\(?0?|\(0)"
+        r"(?:20|1\d{2,3}|2\d|3\d{2,3})\)?[ -]?\d{3,4}"
+        r"[ -]\d{4}\b",
+        "[redacted]", out)
+    out = re.sub(
+        r"(?<!\d)(?:\+1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])"
+        r"\d{3}[ .-]\d{4}\b",
         "[redacted]", out)
     return out
 
