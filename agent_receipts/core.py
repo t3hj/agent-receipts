@@ -557,9 +557,12 @@ def redact(text: str) -> str:
         lambda m: (m.group(1) or m.group(2)) + "[redacted]", out)
     out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
     out = _PASSPHRASE.sub(r"\1[redacted]", out)
+    # Private key blocks first: the space-separated label
+    # pattern otherwise eats "BLOCK-----" after PRIVATE
+    # KEY and the block pattern no longer recognises it.
+    out = _PRIVATE_KEY.sub("[redacted private key]", out)
     out = _CLI_SECRET.sub(
         lambda m: next(g for g in m.groups() if g) + "[redacted]", out)
-    out = _PRIVATE_KEY.sub("[redacted private key]", out)
     out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
     out = _URL_QUERY_SECRET.sub(r"\1[redacted]", out)
     out = _AUTH_HEADER.sub(r"\1[redacted]", out)
