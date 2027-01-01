@@ -806,14 +806,27 @@ def _is_verified_url(value) -> bool:
             or any(char.isspace() or ord(char) < 0x20
                    for char in value):
         return False
+    text = value.strip()
+    # record() redacts a credential URL to
+    # https://[redacted]@host/...; the brackets make
+    # urlsplit reject the host, so record() wrote a
+    # receipt its own verify() then refused. Parse the
+    # redacted form as the page it names, and refuse a
+    # URL still carrying real userinfo: "verified live"
+    # must not publish a credential.
+    redacted_userinfo = "://[redacted]@" in text
+    if redacted_userinfo:
+        text = text.replace("://[redacted]@", "://", 1)
     try:
-        parts = urlsplit(value.strip())
+        parts = urlsplit(text)
         # Accessing port raises on an out-of-range port.
         _ = parts.port
+        hostname = parts.hostname
     except ValueError:
         return False
-    return parts.scheme in ("http", "https") \
-        and bool(parts.hostname)
+    if parts.username or parts.password:
+        return False
+    return parts.scheme in ("http", "https") and bool(hostname)
 
 
 def _shape_problems(receipt: dict, index: int) -> list[str]:
@@ -910,6 +923,28 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
     if not isinstance(urls, list) or not all(
             _is_verified_url(item) for item in urls):
         bad("verified_urls")
+    # A rehashed receipt carrying a live secret verified
+    # clean: record() redacts every field, so a field
+    # redaction would still change was never recorded
+    # through it, and the summary printed the secret as
+    # proof. Unredacted text is not a receipt.
+    texts = [receipt.get(field) for field in
+             ("title", "summary", "actor", "approver")]
+    for field in ("claims", "unverified", "verified_urls"):
+        value = receipt.get(field)
+        if isinstance(value, list):
+            texts.extend(value)
+    if isinstance(tests, list):
+        texts.extend(
+            item.get("command") for item in tests
+            if isinstance(item, dict))
+    if isinstance(git, dict) and isinstance(
+            git.get("changed_files"), list):
+        texts.extend(git["changed_files"])
+    if any(isinstance(text, str) and redact(text) != text
+           for text in texts):
+        problems.append(
+            f"receipt {index}: text holds an unredacted secret")
     for field in ("prev_hash", "hash"):
         value = receipt.get(field)
         if not isinstance(value, str) or not _HEX64.match(value):
@@ -956,7 +991,9 @@ def record(root: Path, *, title: str, summary: str = "",
         if not isinstance(value, str):
             raise ValueError(f"{field} must be a string")
     if urls is not None and (not isinstance(urls, list)
-                             or not all(_is_verified_url(u)
+                             or not all(isinstance(u, str)
+                                        and _is_verified_url(
+                                            redact(u))
                                         for u in urls)):
         raise ValueError(
             "urls must be a list of http(s) URLs with a host")

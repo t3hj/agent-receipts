@@ -873,6 +873,31 @@ class TestBareCredentialShapes(unittest.TestCase):
                            "abandon"):
                 self.assertNotIn(leaked, cleaned, text)
 
+class TestUnredactedReceipts(unittest.TestCase):
+    def test_credential_url_records_and_verifies_redacted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            receipt = record(
+                root, title="Ship",
+                urls=["https://user:hunter2secret@mysite.dev/x"
+                      "?token=abc123secret"])
+            self.assertNotIn("hunter2", json.dumps(receipt))
+            ok, problems = verify(root)
+            self.assertTrue(ok, problems)
+
+    def test_rehashed_secret_does_not_verify(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            receipt = record(root, title="Ship", summary="ok")
+            receipt["summary"] = "password=hunter2secret"
+            receipt["hash"] = receipt_hash(receipt)
+            path = root / ".agent-receipts" / "receipts.jsonl"
+            path.write_text(json.dumps(receipt) + "\n")
+            ok, problems = verify(root)
+            self.assertFalse(ok)
+            self.assertTrue(
+                any("unredacted" in p for p in problems))
+
 
 if __name__ == "__main__":
     unittest.main()
