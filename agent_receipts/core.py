@@ -64,7 +64,20 @@ _SECRET_PATTERNS = [
                r"account[_-]?key|shared[_-]?access[_-]?"
                r"(?:key|signature)|signature|sig|jwt|"
                r"consumer[_-]?key|hmac(?:[_-]?key)?|"
-               r"salt|csrf|xsrf|ticket|bearer|pass)"
+               r"salt|csrf|xsrf|ticket|bearer|pass|"
+               # WireGuard/app/deploy/licence keys, a Wi-Fi
+               # PSK, the PKCE verifier, a remember-me
+               # cookie and a webhook/magic-link URL are
+               # credentials under those names; sort_key,
+               # primary_key and cache_key stay prose.
+               r"preshared[_-]?key|pre[_-]?shared[_-]?key|"
+               r"shared[_-]?key|client[_-]?key|app[_-]?key|"
+               r"application[_-]?key|licen[cs]e[_-]?key|"
+               r"activation[_-]?key|deploy[_-]?key|"
+               r"ssh[_-]?key|auth[_-]?key|server[_-]?key|"
+               r"psk|wpa[_-]?psk|code[_-]?verifier|"
+               r"remember[_-]?me|webhook[_-]?url|"
+               r"magic[_-]?link)"
                r"\s*[:=]\s*\S+"),
     # A card PIN/CVV and the one-time codes are credentials
     # with short names: pin=, cvv=, security_code=,
@@ -103,6 +116,12 @@ _SECRET_PATTERNS = [
     # An age secret key, a Vault token and a password hash
     # are bare credentials with recognisable shapes and no
     # label for the key patterns to match.
+    # Google OAuth client secrets, Groq/xAI/Resend/
+    # Supabase/Square/Brevo/Replicate/Perplexity keys:
+    # bare credentials whose prefix is the only label.
+    re.compile(r"\b(?:GOCSPX-|gsk_|xai-|sbp_|sq0atp-|"
+               r"sq0csp-|xkeysib-|pplx-)[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\b(?:re_|r8_)[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bAGE-SECRET-KEY-1[0-9A-Z]{50,}\b"),
     re.compile(r"\bhv[sb]\.[A-Za-z0-9_-]{10,}\b"),
     re.compile(r"\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}\b"),

@@ -898,6 +898,35 @@ class TestUnredactedReceipts(unittest.TestCase):
             self.assertTrue(
                 any("unredacted" in p for p in problems))
 
+class TestProviderAndKeyNames(unittest.TestCase):
+    def test_provider_prefixes_and_key_names_redact(self):
+        for text in (
+                "GOCSPX-abcDEF1234567890xyz",
+                "gsk_abcDEF1234567890xyzABC",
+                "xai-abcDEF1234567890xyzABC",
+                "re_abcDEF1234567890xyzABC123",
+                "sbp_abcDEF1234567890xyzABC",
+                "sq0atp-abcDEF1234567890xyz",
+                "xkeysib-abcDEF1234567890xyz-abcDEF12",
+                "PresharedKey = abcDEF1234567890xyzABC",
+                "preshared_key=abcDEF1234567890",
+                "client_key=abcDEF1234567890",
+                "app_key=abcDEF1234567890",
+                "license_key=abcDEF1234567890",
+                "deploy_key=abcDEF1234567890",
+                "ssh_key=abcDEF1234567890",
+                "psk=abcDEF1234567890xyz",
+                "code_verifier=abcDEF1234567890xyzABC123",
+                "remember_me=abcDEF1234567890xyz",
+                "webhook_url=https://example.com/hooks/abcDEF1234567890"):
+            cleaned = redact(text)
+            self.assertNotIn("abcDEF", cleaned, text)
+
+    def test_schema_key_names_stay_prose(self):
+        for text in ("sort_key=name", "primary_key=id",
+                     "cache_key=homepage", "foreign_key=user_id"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
