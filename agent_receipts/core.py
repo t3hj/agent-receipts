@@ -660,12 +660,20 @@ _CLI_SECRET = re.compile(
     # "login: admin/hunter2secret" and the spaced slash
     # carry the pair the same way; the credential-look
     # gate keeps "login: admin / dashboard" prose.
-    r"|(\blogin\s*(?:[:=]|\s-\s)\s*[^\s/]+\s*/\s*)"
-    r"(?=[^\s]*\d|[^\s]{10,})\S+"
+    r"|(\blogin\s*(?:[:=]|\s-\s|\s+is\s+)\s*[^\s/]+"
+    r"\s*/\s*)(?=[^\s]*\d|[^\s]{10,})\S+"
     # "credentials - admin hunter2" carries the pair
     # behind a dash; the gate keeps "credentials -
-    # handling guide" prose.
-    r"|(\bcredentials?\s*(?:[:=]|\s-\s)\s*\S+\s+)"
+    # handling guide" prose. The short label and the
+    # slash/colon pair leaked beside it: "creds:
+    # admin/hunter2secret", "creds admin/hunter2secret"
+    # and "credentials are admin / hunter2secret". The
+    # gate keeps "creds admin/dashboard" and
+    # "credentials are handled by the vault" prose.
+    r"|(\b(?:credentials?\s*"
+    r"(?:[:=]|\s-\s|\s+(?:are|is)\s+)"
+    r"|creds\s*(?:[:=]|\s-\s|\s+(?:are|is)\s+|\s+))"
+    r"\s*[^\s/:]+(?:\s+|\s*/\s*|:))"
     r"(?=[^\s]*\d|[^\s]{10,})\S+"
     # A passphrase sentence is several words: taking one
     # word left "horse battery" of "correct horse battery".
@@ -700,6 +708,30 @@ _CLI_SECRET = re.compile(
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
     r"client[_ -]?secret)\s+"
     r"(?:is|set to|changed to|reset to)\s*:?\s+)[^\r\n]+"
+    # The other tenses are the same sentence: "password
+    # will be hunter2secret", "token remains
+    # hunter2secret" and "password equals hunter2secret"
+    # leaked whole beside "password is ...". Unlike
+    # is/was these verbs carry ordinary prose ("password
+    # remains unchanged", "token will be rotated"), so
+    # the value must look like a credential before the
+    # rest of the line is taken.
+    r"|(\b(?:password|passwd|passphrase|pass phrase|pwd|"
+    r"secret|token|api[_ -]?key|access[_ -]?key|"
+    r"private[_ -]?key|signing[_ -]?key|"
+    r"client[_ -]?secret)\s+"
+    r"(?:will be|shall be|would be|should be|must be|"
+    r"remains|remained|stays|stayed|becomes|became|"
+    r"equals|equal to)\s*:?\s+)"
+    r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
+    r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})[^\r\n]+"
+    # A hint carrying the password itself is the password
+    # with a fig leaf: "password hint: hunter2secret"
+    # leaked whole. Gated, so "password hint: your
+    # first pet" stays the hint it claims to be.
+    r"|(\bpassword hint\s*(?:is\s+|[:=]\s*))"
+    r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
+    r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
     # The spaced key with a colon: "access key: ..." had
     # neither the key=value shape nor the sentence form.
     r"|(\b(?:api key|access key|private key|signing key|"
