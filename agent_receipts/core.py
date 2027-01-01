@@ -1657,6 +1657,35 @@ def redact(text: str) -> str:
         r"(?=[\"']?\s*[:=])",
         lambda m: m.group(1).lower() + "_" + m.group(2).lower(),
         text)
+    # A single-word label split by the same joiners is the
+    # same key again: "pass.word:", "pass/word:",
+    # "tok.en:" and "sec.ret:" leaked whole beside the
+    # compound "api.key:" above, because only the halves
+    # of a compound label were folded. Fold only where an
+    # assignment follows and the joined word names a
+    # secret, so "the pass.word file" and "example.com:
+    # 8080" stay prose.
+    def _joined_label(match):
+        joined = re.sub(
+            r"[./\\\t\u00b7\u2022\u2024\u2010-\u2014\u2017"
+            r"\u2212\u02cd\u2044\u2215\u29f5\u29f8\u3002"
+            r"\u301c\ufe52\ufe63\uff0d\uff0e\uff0f\uff3c"
+            r"\uff3f\uff5c\uff5e\uff61]", "",
+            match.group(0)).lower()
+        return joined if joined in (
+            "password", "passwd", "passphrase", "passcode",
+            "token", "secret", "credential", "credentials",
+            "session", "cookie", "bearer", "signature",
+            "assertion") else match.group(0)
+
+    text = re.sub(
+        r"(?i)(?<![A-Za-z0-9_-])[a-z]{2,16}"
+        r"(?:[./\\\t\u00b7\u2022\u2024\u2010-\u2014\u2017"
+        r"\u2212\u02cd\u2044\u2215\u29f5\u29f8\u3002"
+        r"\u301c\ufe52\ufe63\uff0d\uff0e\uff0f\uff3c"
+        r"\uff3f\uff5c\uff5e\uff61][a-z]{2,16})+"
+        r"(?=[\"']?\s*[:=])",
+        _joined_label, text)
     # A markdown-emphasised label is the same label:
     # "**password**: hunter2", "*api key*: ..." and
     # "**token** = ..." leaked beside the plain forms.
