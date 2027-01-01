@@ -1202,5 +1202,27 @@ class TestProseWordsContainingKeywords(unittest.TestCase):
             self.assertNotIn(leaked, redact(text), text)
 
 
+class TestSentenceAndIdentityLabels(unittest.TestCase):
+    def test_is_forms_and_spaced_labels_redact(self):
+        for text, leaked in (
+                ("pass phrase: correct horse battery",
+                 "correct"),
+                ("totp code is 123456", "123456"),
+                ("authenticator code: 123456", "123456"),
+                ("security key: abc123secretXYZ", "abc123"),
+                ("session cookie is abc123secretXYZ",
+                 "abc123"),
+                ("account number is 12345678", "12345678"),
+                ("ssn is 123-45-6789", "123-45"),
+                ("drivers license: DOE123456", "DOE123456"),
+                ("address is 84 Example Gardens", "Example")):
+            self.assertNotIn(leaked, redact(text), text)
+        for text in ("address is the issue",
+                     "account number is main",
+                     "security key rotation policy",
+                     "licence: MIT"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()

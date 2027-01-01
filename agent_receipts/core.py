@@ -313,7 +313,10 @@ _PRIVATE_KEY = re.compile(
 # an unquoted key (token="two words") leaked its second word
 # the same way.
 _PASSPHRASE = re.compile(
-    r"(?i)\b((?:password|passwd|passphrase|pwd)[\"']?\s*:\s*)[^\r\n]+")
+    # "pass phrase: correct horse battery" leaked beside
+    # the one-word passphrase spelling.
+    r"(?i)\b((?:password|passwd|passphrase|pass phrase|pwd)"
+    r"[\"']?\s*:\s*)[^\r\n]+")
 _QUOTED_VALUE = re.compile(
     r"""(?i)([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
@@ -350,7 +353,8 @@ _CLI_SECRET = re.compile(
     # word left "horse battery" of "correct horse battery".
     # pwd/passwd are the same sentence, and "the password
     # for the database is ..." names its owner first.
-    r"|(\b(?:password|passphrase|pwd|passwd)\s+(?:is|was)\s+)[^\r\n]+"
+    r"|(\b(?:password|passphrase|pass phrase|pwd|passwd)"
+    r"\s+(?:is|was)\s+)[^\r\n]+"
     r"|(\b(?:password|passphrase)\s+(?:for|to)\s+"
     r"[^=\r\n]{1,60}?\s+is\s+)[^\r\n]+"
     r"|(\b(?:pin|otp|cvv2?|cvc|passcode|"
@@ -377,8 +381,12 @@ _CLI_SECRET = re.compile(
     # the space-label form read "is" as the value and
     # its credential gate rejected it.
     r"|(\b(?:pre[- ]shared key|wpa key|wi[- ]?fi key|"
-    r"network key|shared key|encryption key)"
-    r"\s+(?:is\s+|[:=]\s*))\S+"
+    # "security key: ..." and "session cookie is ..."
+    # leaked beside "wifi key: ..."/"session cookie X"
+    # (the space form read "is" as the value).
+    r"network key|shared key|encryption key|security key|"
+    r"session cookie)"
+    r"\s*(?:is\s+|[:=]\s*))\S+"
     # Plural backup/recovery codes are a list, not one
     # word: "backup codes: 1234-5678 9012-3456" leaked
     # whole beside the singular recovery_code= form.
@@ -434,7 +442,10 @@ _CLI_SECRET = re.compile(
 # the first under a \S+ match.
 _CODE_LABEL = re.compile(
     r"(?i)\b((?:(?:verification|security|auth|2fa|mfa|login|"
-    r"one[- ]time|otp) code|otp|pin(?: number)?|cvv2?|cvc|"
+    # "totp code is ..." and "authenticator code: ..."
+    # leaked beside "2fa code: ...".
+    r"totp|authenticator|one[- ]time|otp) code|otp|"
+    r"pin(?: number)?|cvv2?|cvc|"
     r"passcode)"
     # No separator at all ("verification code 123456",
     # "cvv 123") is how the message actually arrives; the
@@ -498,14 +509,18 @@ def _redact_payment(text: str) -> str:
         r"(?:\d{2}[- ]\d{2}[- ]\d{2}|\d{6})\b",
         r"\1[redacted]", out)
     out = re.sub(
-        r"(?i)\b(account[\s_-]*(?:number|no\.?|#)?\s*[:=#]?\s*)"
+        # "account number is 12345678" leaked beside the
+        # colon form; the digit gate keeps prose readable.
+        r"(?i)\b(account[\s_-]*(?:number|no\.?|#)?"
+        r"\s*(?:is\s+|[:=#]\s*)?)"
         r"(?:\d{8}|\d{4}[ -]\d{4})\b",
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b(routing\s*(?:number|no\.?)?\s*[:#]?\s*)\d{9}\b",
         r"\1[redacted]", out)
     out = re.sub(
-        r"(?i)\b(?:ssn|social security(?: number)?)\s*[:#]?\s*"
+        r"(?i)\b(?:ssn|social security(?: number)?)"
+        r"\s*(?:is\s+|[:#]\s*)?"
         r"\d{3}[- ]\d{2}[- ]\d{4}\b",
         "[redacted]", out)
     out = re.sub(
@@ -605,8 +620,10 @@ def _redact_payment(text: str) -> str:
     # leaked verbatim. Label-gated, so order ids stay.
     out = re.sub(
         r"(?i)\b((?:tax[\s_-]*(?:id|number|no\.?)|taxpayer"
-        r"[\s_-]*(?:id|number)|driver[\s_-]*licen[cs]e"
-        r"[\s_-]*(?:number|no\.?)|acct[\s_-]*(?:number|no\.?)"
+        # "drivers license: ..." (plural, no apostrophe)
+        # leaked beside "driver license number: ...".
+        r"[\s_-]*(?:id|number)|drivers?'?[\s_-]*licen[cs]e"
+        r"(?:[\s_-]*(?:number|no\.?))?|acct[\s_-]*(?:number|no\.?)"
         r"|a/c[\s_-]*(?:number|no\.?)"
         r"|licen[cs]e[\s_-]*(?:number|no\.?)"
         r")\s*[:=#]?\s*)[A-Za-z0-9][A-Za-z0-9-]{5,17}\b",
@@ -621,7 +638,10 @@ def _redact_payment(text: str) -> str:
     # data; a digit must start the address so "address:
     # the issue" prose stays readable.
     out = re.sub(
-        r"(?i)\b((?:home[\s_-]*)?address\s*[:=#]\s*)"
+        # "address is 84 ..." leaked beside "home
+        # address: ..."; the digit gate keeps prose.
+        r"(?i)\b((?:home[\s_-]*)?address"
+        r"\s*(?:is\s+|[:=#]\s*))"
         r"\d[^\r\n]+",
         r"\1[redacted]", out)
     out = re.sub(
