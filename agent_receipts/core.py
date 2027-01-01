@@ -1505,6 +1505,31 @@ def redact(text: str) -> str:
         + r")\b",
         lambda m: re.sub(r"[ ._-]", "", m.group(0)).lower(),
         text)
+    # The split label is the same label: "pass_word=",
+    # "pass-word:", "pass word =", "--pass-word value",
+    # "<pass_word>...</pass_word>" and the pass_phrase /
+    # pass_code twins leaked whole beside "password=",
+    # because the spaced fold above needs a separator
+    # between every letter. Fold only where a separator,
+    # tag or flag shows it is a label, not prose.
+    text = re.sub(
+        r"(?i)(?<![A-Za-z0-9_-])pass[_ -](word|phrase|code)"
+        r"(?=[\"']?\s*[:=]|\s*>)",
+        lambda m: "pass" + m.group(1).lower(), text)
+    text = re.sub(
+        r"(?i)(?<=--)([a-z0-9-]*?)pass-(word|phrase|code)\b",
+        lambda m: m.group(1) + "pass" + m.group(2).lower(),
+        text)
+    # A markdown-emphasised label is the same label:
+    # "**password**: hunter2", "*api key*: ..." and
+    # "**token** = ..." leaked beside the plain forms.
+    text = re.sub(
+        r"(?i)(\*{1,2}|_{1,2})"
+        r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
+        r"passcode|api[_ -]?key|access[_ -]?key|"
+        r"private[_ -]?key|secret|token|credentials?))"
+        r"\1(?=\s*[:=])",
+        lambda m: m.group(2), text)
     # At least one leet character: the plain spellings
     # are already read below, and folding a plain
     # "SECRET" lowercased it out of the case-sensitive
