@@ -3044,7 +3044,8 @@ class TestRound77Redaction(unittest.TestCase):
                      "certificate_key: abc123secretvalue",
                      "gpg key: abc123secretvalue",
                      "the gpg key is abc123secretvalue",
-                     "tls key abc123secretvalue"):
+                     "tls key abc123secretvalue",
+                     "the ssh key is abc123secretvalue"):
             self.assertNotIn("abc123secretvalue",
                              redact(text), text)
         for prose in ("sort_key: abc123secretvalue",
