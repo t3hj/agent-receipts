@@ -995,5 +995,42 @@ class TestSeedPhraseAndCodeNames(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestCurrentProviderPrefixes(unittest.TestCase):
+    def test_current_provider_prefixes_redact(self):
+        for text in (
+                "sb_secret_abcDEF1234567890secretvalue",
+                "phx_abcDEF1234567890secretvalue",
+                "lin_api_abcDEF1234567890secretvalue",
+                "ntn_1234567890abcDEF1234567890secret",
+                "secret_abcDEF1234567890secretvalue123456",
+                "CFPAT-abcDEF1234567890secretvalue",
+                "tvly-abcDEF1234567890secretvalue",
+                "lsv2_pt_abcDEF1234567890secretvalue",
+                "pcsk_abcDEF1234567890secretvalue",
+                "glsa_abcDEF1234567890secretvalue1234",
+                "NRAK-abcDEF1234567890secretvalue",
+                "ATATT3xFfGF0abcDEF1234567890secret=ABC123",
+                "shpca_abcDEF1234567890secretvalue",
+                "gldt-abcDEF1234567890secretvalue",
+                "secret-token-live-abcDEF1234567890",
+                "patabcDEF12345678." + "a" * 64,
+                "key-" + "0123456789abcdef" * 2,
+                "0123456789abcdef0123456789abcdef-us1",
+                "sdk-" + "0123456789abcdef" * 2,
+                "fc-" + "0123456789abcdef" * 2,
+                "xprv9s21ZrQH143K3QTDL4LXw2F8H4M6JkYv"
+                "FakeFakeFakeFakeFakeFakeFakeFakeFake"):
+            cleaned = redact(text)
+            self.assertNotIn("abcDEF", cleaned, text)
+            self.assertNotIn("0123456789abcdef", cleaned, text)
+            self.assertNotIn("FakeFake", cleaned, text)
+
+    def test_publishable_keys_stay(self):
+        for text in ("sb_publishable_abcDEF1234567890public",
+                     "pk_live_abcDEF1234567890public",
+                     "phc_abcDEF1234567890publicvalue"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()

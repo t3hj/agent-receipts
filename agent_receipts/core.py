@@ -145,6 +145,32 @@ _SECRET_PATTERNS = [
     re.compile(r"\bhv[sb]\.[A-Za-z0-9_-]{10,}\b"),
     re.compile(r"\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}\b"),
     re.compile(r"\$argon2(?:id|i|d)\$[^\s]+"),
+    # Current provider prefixes whose prefix is the only
+    # label: Supabase sb_secret_ (sb_publishable_ stays),
+    # PostHog phx_, Linear, Notion, Contentful, Tavily,
+    # LangSmith, Pinecone, Grafana, New Relic, Atlassian,
+    # Shopify's other token kinds, GitLab's newer token
+    # kinds, Fireworks, RunPod, Sentry and Stytch all
+    # leaked bare beside sk-/ghp_.
+    re.compile(r"\b(?:sb_secret_|phx_|lin_api_|ntn_|"
+               r"lsv2_(?:pt|sk)_|pcsk_|glsa_|shp(?:ca|pa|ss)_|"
+               r"gldt-|glrt-|glsoat-|glagent-|fw_|rpa_|"
+               r"sntrys_|CFPAT-|tvly-|NRAK-)"
+               r"[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bsecret_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\bsecret-token-(?:test|live)-"
+               r"[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bATATT3x[A-Za-z0-9_\-]{10,}(?:=[A-Za-z0-9]+)?"),
+    # Airtable, Mailgun, Mailchimp, LaunchDarkly and
+    # Firecrawl shapes: distinctive enough with their
+    # fixed lengths, so order ids stay readable.
+    re.compile(r"\bpat[A-Za-z0-9]{14}\.[0-9a-f]{64}\b"),
+    re.compile(r"\bkey-[0-9a-f]{32}\b"),
+    re.compile(r"\b[0-9a-f]{32}-us\d{1,2}\b"),
+    re.compile(r"\bsdk-[0-9a-f]{32,}\b"),
+    re.compile(r"\bfc-[0-9a-f]{32}\b"),
+    # An extended private key is the whole wallet tree.
+    re.compile(r"\bxprv[1-9A-HJ-NP-Za-km-z]{50,}\b"),
 ]
 # Any scheme, not just http: a database or queue connection string
 # (postgres://user:pass@host, redis://:pass@host) carries the same
