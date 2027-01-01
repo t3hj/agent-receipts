@@ -30,7 +30,7 @@ _SECRET_PATTERNS = [
     # is also found from the token start, so nothing is lost.
     # key=value / key: value where the key names a secret, including
     # compound keys such as aws_secret_access_key or client_secret.
-    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
+    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"
                r"private[_-]?key|secret|token|password|passwd|pwd|"
                # passphrase/passcode/totp and recovery codes
                # are the same credential under another name:
@@ -46,11 +46,11 @@ _SECRET_PATTERNS = [
                # contain a keyword, not key names.
                r"(?!(?:ary|ariat|ism|less|ship|ised|ized|"
                r"ising|izing)\b)"
-               r"[A-Za-z0-9_-]*\s*[:=]\s*(?!=)\S+"),
+               r"[A-Za-z0-9_-]{0,64}\s*[:=]\s*(?!=)\S+"),
     # db_pass=, bind_pw=, user_pw=: the short suffix forms
     # every config file uses, past a pattern that only knew
     # the long names.
-    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*[_-](?:pass|pw)\s*[:=]\s*(?!=)\S+"),
+    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}[_-](?:pass|pw)\s*[:=]\s*(?!=)\S+"),
     # CamelCase key names leaked beside their snake_case
     # twins: primaryKey=, instrumentationKey= (Azure's
     # spelling) and adminPass= carried the same credential
@@ -58,11 +58,11 @@ _SECRET_PATTERNS = [
     # the segment boundary, so monkey=, compass= and
     # Keynote= stay prose; the all-lowercase spellings of
     # the named keys are the same names typed flat.
-    re.compile(r"(?i)\b[A-Za-z0-9_-]*"
+    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}"
                r"(?:(?-i:(?:Key|Pass)(?![a-z]))"
                r"|instrumentationkey|primarykey|secondarykey"
                r"|(?:admin|user|db|database|master|root)pass)"
-               r"[A-Za-z0-9]*\s*[:=]\s*(?!=)\S+"),
+               r"[A-Za-z0-9]{0,64}\s*[:=]\s*(?!=)\S+"),
     re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
     # Provider tokens whose prefix is the only label they carry:
@@ -151,7 +151,7 @@ _SECRET_PATTERNS = [
                r"one[_-]?time[_-]?(?:code|password)|"
                r"auth[_-]?code|2fa[_-]?code|mfa[_-]?code|"
                r"login[_-]?code)\s*[:=]\s*\S+"),
-    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*[_-](?:pin|cvv|cvc)"
+    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}[_-](?:pin|cvv|cvc)"
                r"\s*[:=]\s*\S+"),
     # Webhook URLs are credentials in path form: anyone holding
     # the URL can post as the integration.
@@ -203,7 +203,8 @@ _SECRET_PATTERNS = [
     re.compile(r"\bxoxe(?:\.[A-Za-z0-9-]+)+\b"),
     # JSON web tokens: three base64url parts, header starts with eyJ.
     re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
-    re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+    re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@"
+               r"[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}\b"),
     # An age secret key, a Vault token and a password hash
     # are bare credentials with recognisable shapes and no
     # label for the key patterns to match.
@@ -432,11 +433,11 @@ _URL_QUERY_SECRET = re.compile(
 # "proxy-authorization"); camel forms (AuthToken:) are
 # read by the key patterns below.
 _AUTH_HEADER = re.compile(
-    r"(?i)\b((?:(?:[a-z0-9]+-)*"
+    r"(?i)(?<![A-Za-z0-9-])((?:(?:[a-z0-9]+-){0,8}"
     r"(?:authorization|authentication|authenticate|auth|"
     r"token|secret|password|passwd|credentials?|api-key|"
     r"access-key|subscription-key)"
-    r"(?:-[a-z0-9]+)*|[a-z0-9]+-key)\s*:\s*)[^\r\n]+")
+    r"(?:-[a-z0-9]+){0,8}|[a-z0-9]+-key)\s*:\s*)[^\r\n]+")
 # A bare Basic credential with no header name in front of it.
 # The digit lookahead kept ordinary prose ("Basic
 # authentication") intact, but a credential whose base64
@@ -490,7 +491,7 @@ def _redact_scheme_token(match):
 # quoted/XML/two-argument twin below: {"passwordless":
 # "true"}, {"secretary": "Jo"} and <tokenism> redacted.
 _QUOTED_SECRET = re.compile(
-    r"""(?i)(["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""(?i)(["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
     # {"auth": ...}, {"session": ...} and {"passphrase": ...}
     # leaked while their unquoted forms redacted.
@@ -502,17 +503,17 @@ _QUOTED_SECRET = re.compile(
     # An escaped quote inside the value ended the match
     # early and left the rest of the secret in the ledger:
     # {"password": "a\"bsecret"} kept bsecret.
-    r"""[A-Za-z0-9_-]*["']\s*(?:=>|[:=])\s*["'])(?:\\.|[^"'\\])*(["'])""")
+    r"""[A-Za-z0-9_-]{0,64}["']\s*(?:=>|[:=])\s*["'])(?:\\.|[^"'\\])*(["'])""")
 # Escaped JSON in a log line is the same quoted secret
 # with a backslash before every quote:
 # {\"password\": \"...\"} leaked whole beside its
 # unescaped twin.
 _ESCAPED_QUOTED_SECRET = re.compile(
-    r"""(?i)(\\["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""(?i)(\\["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
     r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
-    r"""[A-Za-z0-9_-]*\\["']\s*(?:=>|[:=])\s*\\["'])"""
+    r"""[A-Za-z0-9_-]{0,64}\\["']\s*(?:=>|[:=])\s*\\["'])"""
     r"""(?:\\\\.|[^"'\\])*(\\["'])""")
 # A two-argument setter carries the label in the first
 # argument and the secret in the second, with no = or :
@@ -537,7 +538,7 @@ _COOKIE = re.compile(
     # PHPSESSID, JSESSIONID, ASP.NET_SessionId,
     # laravel_session, _session_id and a bare _csrf leaked
     # beside sessionid/connect.sid.
-    r"|\b([A-Za-z0-9_.-]*(?:sessid|session[_-]?id|session)|"
+    r"|(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{0,64}(?:sessid|session[_-]?id|session)|"
     r"csrftoken|connect\.sid|_csrf)=[^\s;]+"
     # "sessionId: ..." and "csrf_token: ..." carry the
     # same credential with a colon; only the = form read.
@@ -548,17 +549,17 @@ _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}")
 # and an XML element (<password>...</password>) carry the
 # same credential with no quotes for _QUOTED_SECRET to read.
 _NUMERIC_SECRET = re.compile(
-    r"""(?i)(["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""(?i)(["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
     r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"""
     r"""auth[_-]?code|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
-    r"""[A-Za-z0-9_-]*["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
+    r"""[A-Za-z0-9_-]{0,64}["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
 _XML_SECRET = re.compile(
     # Attributes, a namespace prefix and a CDATA body are
     # the same element: <password type="text">, <x:password>
     # and <password><![CDATA[...]]> all leaked verbatim.
-    r"(?i)(<([A-Za-z0-9_-]+:)?([A-Za-z0-9_-]*"
+    r"(?i)(<([A-Za-z0-9_-]{1,64}:)?([A-Za-z0-9_-]{0,64}"
     r"(?:api[_-]?key|access[_-]?key|"
     r"private[_-]?key|secret|token|password|passwd|pwd|"
     r"credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"
@@ -566,17 +567,17 @@ _XML_SECRET = re.compile(
     r"auth[_-]?code|passphrase|passcode|totp|assertion|"
     r"seed[_-]?phrase|recovery[_-]?phrase|mnemonic|"
     r"signaturevalue|encryptedassertion|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"
-    r"[A-Za-z0-9_-]*)(?:\s[^>]*)?>)"
+    r"[A-Za-z0-9_-]{0,64})(?:\s[^>]*)?>)"
     r"(?:<!\[CDATA\[.*?\]\]>|[^<]*)"
     r"(</(?:[A-Za-z0-9_-]+:)?\3\s*>)", re.S)
 # A self-closing element carries it in the value attribute:
 # <password value="..."/> has no body to redact.
 _XML_VALUE_SECRET = re.compile(
-    r"""(?i)(<(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_-]*"""
+    r"""(?i)(<(?:[A-Za-z0-9_-]{1,64}:)?[A-Za-z0-9_-]{0,64}"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
     r"""token|password|passwd|pwd|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|"""
     r"""otp|auth|session|cookie|pin|cvv2?|cvc|passphrase|"""
-    r"""passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)[A-Za-z0-9_-]*\s[^>]*?\bvalue\s*=\s*)"""
+    r"""passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)[A-Za-z0-9_-]{0,64}\s[^>]*?\bvalue\s*=\s*)"""
     r"""(?:"[^"]*"|'[^']*')""")
 # PGP says PRIVATE KEY BLOCK, and a truncated paste has no END
 # line at all; both left the key material in the ledger. A
@@ -622,11 +623,11 @@ _CLI_SECRET = re.compile(
     # -- is the next flag, not a credential. --otp,
     # --setup-key, --auth-key and flatpak's
     # --authenticator-arg carry the same credential.
-    r"(?i)(--(?!(?:with-token|askpass)\b)[a-z0-9-]*?"
+    r"(?i)(--(?!(?:with-token|askpass)\b)[a-z0-9-]{0,64}?"
     r"(?:password|passwd|passphrase|passcode|"
     r"token|api[-_]?key|secret|credential|authkey|authtoken|"
     r"auth[-_]?key|setup[-_]?key|otp|authenticator-arg)"
-    r"(?!(?:ary|ism|less|ship)\b)[a-z0-9-]*"
+    r"(?!(?:ary|ism|less|ship)\b)[a-z0-9-]{0,64}"
     r"(?<!-stdin)(?<!-fd)(?<!-file)(?:=|\s+))(?!--)\S+"
     # --auth value, whole flag only (--author is prose).
     r"|(--auth(?:=|\s+))(?!--)\S+"
@@ -657,8 +658,8 @@ _CLI_SECRET = re.compile(
     # dash value is a flag, not the credential:
     # "mosquitto_passwd -b passwd alice hunter2" ate -b
     # and stranded the password.
-    r"|(\b[A-Za-z0-9_]*_(?:secret|token|password|passwd|"
-    r"api_key)[A-Za-z0-9_]*\s*(?:[:=]\s*)?)(?![-])\S+"
+    r"|((?<![A-Za-z0-9_])[A-Za-z0-9_]{0,64}_(?:secret|token|password|passwd|"
+    r"api_key)[A-Za-z0-9_]{0,64}\s*(?:[:=]\s*)?)(?![-])\S+"
     r"|(\blogin\s+\S+\s+password\s+)\S+"
     # "login credentials admin hunter2" carries the pair
     # with no password label for the shape above.
@@ -667,7 +668,7 @@ _CLI_SECRET = re.compile(
     # carry the pair the same way; the credential-look
     # gate keeps "login: admin / dashboard" prose.
     r"|(\blogin\s*(?:[:=]|\s-\s|\s+is\s+)\s*[^\s/]+"
-    r"\s*/\s*)(?=[^\s]*\d|[^\s]{10,})\S+"
+    r"\s*/\s*)(?=[^\s]{0,128}?\d|[^\s]{10,})\S+"
     # "credentials - admin hunter2" carries the pair
     # behind a dash; the gate keeps "credentials -
     # handling guide" prose. The short label and the
@@ -680,7 +681,7 @@ _CLI_SECRET = re.compile(
     r"(?:[:=]|\s-\s|\s+(?:are|is)\s+)"
     r"|creds\s*(?:[:=]|\s-\s|\s+(?:are|is)\s+|\s+))"
     r"\s*[^\s/:]+(?:\s+|\s*/\s*|:))"
-    r"(?=[^\s]*\d|[^\s]{10,})\S+"
+    r"(?=[^\s]{0,128}?\d|[^\s]{10,})\S+"
     # A passphrase sentence is several words: taking one
     # word left "horse battery" of "correct horse battery".
     # pwd/passwd are the same sentence, and "the password
@@ -729,15 +730,15 @@ _CLI_SECRET = re.compile(
     r"(?:will be|shall be|would be|should be|must be|"
     r"remains|remained|stays|stayed|becomes|became|"
     r"equals|equal to)\s*:?\s+)"
-    r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
-    r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})[^\r\n]+"
+    r"(?=[^\s]{0,128}?\d|(?-i:[^\s]{0,128}?[A-Z][^\s]{0,128}?[a-z]|"
+    r"[^\s]{0,128}?[a-z][^\s]{0,128}?[A-Z])|[^\s]{10,})[^\r\n]+"
     # A hint carrying the password itself is the password
     # with a fig leaf: "password hint: hunter2secret"
     # leaked whole. Gated, so "password hint: your
     # first pet" stays the hint it claims to be.
     r"|(\bpassword hint\s*(?:is\s+|[:=]\s*))"
-    r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
-    r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
+    r"(?=[^\s]{0,128}?\d|(?-i:[^\s]{0,128}?[A-Z][^\s]{0,128}?[a-z]|"
+    r"[^\s]{0,128}?[a-z][^\s]{0,128}?[A-Z])|[^\s]{10,})\S+"
     # The spaced key with a colon: "access key: ..." had
     # neither the key=value shape nor the sentence form.
     r"|(\b(?:api key|access key|private key|signing key|"
@@ -823,8 +824,8 @@ _CLI_SECRET = re.compile(
     # label ate the flag as its ten-plus-character value
     # and stranded the password. A value starting with
     # -- is the next flag, not a credential.
-    r"(?!--)(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
-    r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
+    r"(?!--)(?=[^\s]{0,128}?\d|(?-i:[^\s]{0,128}?[A-Z][^\s]{0,128}?[a-z]|"
+    r"[^\s]{0,128}?[a-z][^\s]{0,128}?[A-Z])|[^\s]{10,})\S+"
     # Redis AUTH, one or two arguments, and PowerShell's
     # -Password / ConvertTo-SecureString spellings carry
     # the same credential with no separator at all.
@@ -834,7 +835,7 @@ _CLI_SECRET = re.compile(
     # the password and left the real credential standing.
     r"|(\bAUTH\s+(?!(?:login|init|register|status|logout|"
     r"refresh|switch|token)\b)(?:\S+\s+)?)"
-    r"(?![-\s])(?=[^\s]*\d|[^\s]{10,})\S+"
+    r"(?![-\s])(?=[^\s]{0,128}?\d|[^\s]{10,})\S+"
     # PowerShell's -Password, not the suffix of
     # add-generic-password: that match ate "-a" and left
     # the -w password standing (the security form below).
@@ -880,8 +881,8 @@ _CLI_SECRET = re.compile(
     # hash leaked beside htpasswd's. A flag or the "*"
     # prompt after the name is not a password.
     r"|(\bnet\s+user\s+\S+\s+)(?![/*])"
-    r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
-    r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
+    r"(?=[^\s]{0,128}?\d|(?-i:[^\s]{0,128}?[A-Z][^\s]{0,128}?[a-z]|"
+    r"[^\s]{0,128}?[a-z][^\s]{0,128}?[A-Z])|[^\s]{10,})\S+"
     r"|(\b(?:useradd|usermod)\b[^\r\n]*?\s-p\s*)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     # mkpasswd's positional password leaked beside
@@ -1047,7 +1048,7 @@ _CLI_SECRET = re.compile(
     r"|(\bbundle\s+config\s+set\s+(?:--\w+\s+)*"
     r"[\w.-]*\.[\w.-]+\s+)"
     r"(?:[^\s:]+:\S+|(?![^\s]*://)"
-    r"(?=[^\s]*\d|[^\s]{10,})\S+)"
+    r"(?=[^\s]{0,128}?\d|[^\s]{10,})\S+)"
     # A password fed on stdin is the echo/printf argument
     # itself: "echo hunter2 | sudo -S ls", the printf
     # spelling, passwd --stdin, gh --with-token, pass
@@ -1120,7 +1121,7 @@ _CLI_SECRET = re.compile(
     # user = name:password line and a .pgpass line.
     r"|(\bnet\s+use\b[^\r\n]*?/user:\S+\s+)(?![/*])\S+"
     r"|(\bnet\s+use\s+\\\\\S+\s+)(?![/*])"
-    r"(?=[^\s]*\d|[^\s]{10,})\S+"
+    r"(?=[^\s]{0,128}?\d|[^\s]{10,})\S+"
     r"|(\bschtasks\b[^\r\n]*?/(?:rp|p)\s+)\S+"
     r"|(\bpsexec(?:64)?\b[^\r\n]*?\s-p\s+)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
@@ -1450,15 +1451,15 @@ _BRACKET_SECRET = re.compile(
     # ENV['PASSWORD'] = '...' and os.environ["API_KEY"] =
     # "..." put the quoted key inside brackets, where the
     # quoted-key pattern cannot reach it.
-    r"""(\[\s*["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""(\[\s*["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
     r"""credentials?|auth|session|cookie|passphrase|"""
-    r"""passcode|totp)[A-Za-z0-9_-]*["']\s*\]\s*[:=]\s*)"""
+    r"""passcode|totp)[A-Za-z0-9_-]{0,64}["']\s*\]\s*[:=]\s*)"""
     r"""(?:'[^'\r\n]*'|"[^"\r\n]*"|\S+)""", re.I)
 _DIGEST_RESPONSE = re.compile(
     # A bare Digest challenge response is the credential
     # hash; only the Authorization: header form redacted.
-    r"(?i)(\bDigest\b[^\r\n]*?\bresponse\s*=\s*)"
+    r"(?i)(\bDigest\b[^\r\n]{0,512}?\bresponse\s*=\s*)"
     r"""(?:"[^"]*"|'[^']*'|[^\s,]+)""")
 # A quoted key with an unquoted value is the same assignment
 # as the quoted-value form: "password"=hunter, 'api_key':
@@ -1468,12 +1469,12 @@ _DIGEST_RESPONSE = re.compile(
 # the key name. The short names are whole segments only, so
 # "author"=tehj stays prose.
 _QUOTED_KEY_VALUE = re.compile(
-    r"""(?i)(["'`](?:[A-Za-z0-9_-]*"""
+    r"""(?i)(["'`](?:[A-Za-z0-9_-]{0,64}"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|"""
     r"""password(?!less)|passwd|passphrase|passcode|"""
     r"""secret(?!ary|ariat)|"""
     r"""token(?!ism|ised|ized|ising|izing)|credential|pwd|"""
-    r"""totp)[A-Za-z0-9_-]*|"""
+    r"""totp)[A-Za-z0-9_-]{0,64}|"""
     r"""(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"""
     r"""pin|cvv)(?:[_-][A-Za-z0-9]+)?)["'`]\s*[:=]\s*)"""
     r"""(?![\"'])[^\s,}\]]+""")
@@ -1486,12 +1487,12 @@ _QUOTED_KEY_VALUE = re.compile(
 # "secret key -> hunter2") and leaked whole beside the
 # fat-arrow form.
 _FAT_ARROW_SECRET = re.compile(
-    r"""(?i)((?<![A-Za-z0-9_-])(?:["'`]?)(?:[A-Za-z0-9_-]*"""
+    r"""(?i)((?<![A-Za-z0-9_-])(?:["'`]?)(?:[A-Za-z0-9_-]{0,64}"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|"""
     r"""password(?!less)|passwd|passphrase|passcode|"""
     r"""secret(?!ary|ariat)|"""
     r"""token(?!ism|ised|ized|ising|izing)|credential|pwd|"""
-    r"""totp)[A-Za-z0-9_-]*|"""
+    r"""totp)[A-Za-z0-9_-]{0,64}|"""
     r"""(?:api|access|private|secret) key|client secret|"""
     r"""(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"""
     r"""pin|cvv)(?:[_-][A-Za-z0-9]+)?)(?:["'`]?)"""
@@ -1526,7 +1527,7 @@ def _redact_password_inputs(text: str) -> str:
             r"""(?:"[^"]*"|'[^']*'|[^\s>]+)""",
             r"\1[redacted]", tag, flags=re.I)
 
-    return re.sub(r"<[A-Za-z][^>]*>", fix, text, flags=re.I)
+    return re.sub(r"<[A-Za-z][^>]{0,4000}>", fix, text, flags=re.I)
 
 
 def redact(text: str) -> str:
@@ -1553,9 +1554,9 @@ def redact(text: str) -> str:
         r"api[ _-]?key|access[ _-]?key|private[ _-]?key)"
         r"[\u200b\u200c\u200d\ufeff\u2060-\u2064"
         r"\u00ad\u180e]+"
-        r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
-        r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
-        r"\S*[a-z]\S*[A-Z]\S*)))",
+        r"(?=[\"']?(?:\S{0,128}?\d|\S{10,}|"
+        r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|"
+        r"\S{0,128}?[a-z]\S{0,128}?[A-Z])))",
         r"\1 ", text)
     # Invisible characters first: a zero-width space inside
     # "pass<ZWSP>word=" hid the key name from every pattern
@@ -1608,7 +1609,7 @@ def redact(text: str) -> str:
         r"(?=[\"']?\s*[:=]|\s*>)",
         lambda m: "pass" + m.group(1).lower(), text)
     text = re.sub(
-        r"(?i)(?<=--)([a-z0-9-]*?)pass-(word|phrase|code)\b",
+        r"(?i)(?<=--)([a-z0-9-]{0,64}?)pass-(word|phrase|code)\b",
         lambda m: m.group(1) + "pass" + m.group(2).lower(),
         text)
     # A markdown-emphasised label is the same label:
@@ -1626,22 +1627,31 @@ def redact(text: str) -> str:
     # the passphrase pattern anchors on. Fold only where
     # the next token looks like a credential, so
     # "_password:_ reset flow" stays prose.
+    # Gate on a label word being present at all: an
+    # underscore soup retried the label scan at every
+    # underscore and took a second over 20,000 chars.
+    _has_label = any(word in text.lower() for word in (
+        "password", "passwd", "passphrase", "passcode",
+        "api", "access", "private", "secret", "token",
+        "credential"))
     text = re.sub(
         r"(?i)(\*{1,2}|_{1,2}|~~|==)"
         r"([A-Za-z0-9_ -]{0,64}(?:password|passwd|passphrase|"
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
-        r"([:=])\1(?=\s+(?:\S*\d\S*|\S{10,}|"
-        r"(?-i:\S*[A-Z]\S*[a-z]\S*|\S*[a-z]\S*[A-Z]\S*))"
+        r"([:=])\1(?=\s+(?:\S{0,128}?\d|\S{10,}|"
+        r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|\S{0,128}?[a-z]\S{0,128}?[A-Z]))"
         r"(?:\s|$))",
-        lambda m: m.group(2) + m.group(3), text)
+        lambda m: m.group(2) + m.group(3), text) \
+        if _has_label else text
     text = re.sub(
         r"(?i)(\*{1,2}|_{1,2}|~~|==)"
         r"([A-Za-z0-9_ -]{0,64}(?:password|passwd|passphrase|"
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
         r"\1(?=\s*[:=])",
-        lambda m: m.group(2), text)
+        lambda m: m.group(2), text) \
+        if _has_label else text
     # A comparison is the same paste with a second equals:
     # "password == hunter2secret" redacted the second "="
     # as the value and left the password standing after
@@ -1651,14 +1661,14 @@ def redact(text: str) -> str:
     # like a credential, so "token == expired" and
     # "password >= 8 characters" stay prose.
     text = re.sub(
-        r"(?i)(?<![A-Za-z0-9_-])([A-Za-z0-9_-]*"
+        r"(?i)(?<![A-Za-z0-9_-])([A-Za-z0-9_-]{0,64}"
         r"(?:password|passwd|passphrase|passcode|"
         r"api[_-]?key|access[_-]?key|private[_-]?key|"
         r"secret|token|credentials?|pin|cvv2?|otp|pw)"
-        r"[A-Za-z0-9_-]*)\s*(?:===?|!==?|>=|<=|<>|=\s+=)"
-        r"\s*(?=[\"']?\S{4,}(?:\s|$))"
-        r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
-        r"(?-i:\S*[A-Z]\S*[a-z]\S*|\S*[a-z]\S*[A-Z]\S*)))",
+        r"[A-Za-z0-9_-]{0,64})\s*(?:===?|!==?|>=|<=|<>|=\s+=)"
+        r"\s*(?=[\"']?\S{4,256}(?:\s|$))"
+        r"(?=[\"']?(?:\S{0,128}?\d|\S{10,}|"
+        r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|\S{0,128}?[a-z]\S{0,128}?[A-Z])))",
         r"\1 = ", text)
     # The reversed sentence names the value first:
     # "hunter2secret is the password" and the backticked
@@ -1677,14 +1687,14 @@ def redact(text: str) -> str:
     if re.search(r"(?i)\b(?:is|was)\b", text):
         text = re.sub(
             r"(?i)(?<![^\s\"'`(\[{])[\"'`]?"
-            r"(?=\S{4,}[\"'`]?\s+(?:is|was)\s+"
+            r"(?=\S{4,256}[\"'`]?\s+(?:is|was)\s+"
             r"(?:the|my|your|our|his|her|their|a|an)\s+"
             r"(?:password|passwd|passphrase|passcode|secret|"
             r"token|api[ _-]?key|access[ _-]?key|"
             r"private[ _-]?key|session[ _-]?id|credentials?)\b)"
-            r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
-            r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
-            r"\S*[a-z]\S*[A-Z]\S*)))"
+            r"(?=[\"'`]?(?:\S{0,128}?\d|\S{10,}|"
+            r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|"
+            r"\S{0,128}?[a-z]\S{0,128}?[A-Z])))"
             r"\S+?(?=[\"'`]?\s+(?:is|was)\s+"
             r"(?:the|my|your|our|his|her|their|a|an)\s+"
             r"(?:password|passwd|passphrase|passcode|secret|"
@@ -1701,15 +1711,15 @@ def redact(text: str) -> str:
     if "(" in text:
         text = re.sub(
             r"(?i)(?<![^\s\"'`(\[{])[\"'`]?"
-            r"(?=\S{4,}[\"'`]?\s*\(\s*"
+            r"(?=\S{4,256}[\"'`]?\s*\(\s*"
             r"(?:the|my|your|our|his|her|their|a|an)\s+"
             r"(?:password|passwd|passphrase|passcode|secret|"
             r"token|api[ _-]?key|access[ _-]?key|"
             r"private[ _-]?key|session[ _-]?id|credentials?)"
             r"\s*\))"
-            r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
-            r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
-            r"\S*[a-z]\S*[A-Z]\S*)))"
+            r"(?=[\"'`]?(?:\S{0,128}?\d|\S{10,}|"
+            r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|"
+            r"\S{0,128}?[a-z]\S{0,128}?[A-Z])))"
             r"\S+?(?=[\"'`]?\s*\(\s*"
             r"(?:the|my|your|our|his|her|their|a|an)\s+"
             r"(?:password|passwd|passphrase|passcode|secret|"
@@ -1729,12 +1739,12 @@ def redact(text: str) -> str:
     # or mixed case for the bare labels, so "login
     # registry.example.com" and "pass the word" stay
     # prose).
-    _cred = (r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
-             r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
-             r"\S*[a-z]\S*[A-Z]\S*)))")
-    _cred_strict = (r"(?=[\"']?(?:\S*\d\S*|"
-                    r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
-                    r"\S*[a-z]\S*[A-Z]\S*)))")
+    _cred = (r"(?=[\"']?(?:\S{0,128}?\d|\S{10,}|"
+             r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|"
+             r"\S{0,128}?[a-z]\S{0,128}?[A-Z])))")
+    _cred_strict = (r"(?=[\"']?(?:\S{0,128}?\d|"
+                    r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|"
+                    r"\S{0,128}?[a-z]\S{0,128}?[A-Z])))")
     text = re.sub(
         r"(?i)\bsession[ _-]id\s*[:=]?\s*" + _cred,
         "session_id=", text)
@@ -1844,10 +1854,11 @@ def redact(text: str) -> str:
         r"([A-Za-z0-9_ -]{0,64}(?:password|passwd|passphrase|"
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
-        r"\1(?=\s+(?!--)(?:\S*\d\S*|\S{10,}|"
-        r"(?-i:\S*[A-Z]\S*[a-z]\S*|\S*[a-z]\S*[A-Z]\S*))"
+        r"\1(?=\s+(?!--)(?:\S{0,128}?\d|\S{10,}|"
+        r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|\S{0,128}?[a-z]\S{0,128}?[A-Z]))"
         r"(?:\s|$))",
-        lambda m: m.group(2), text)
+        lambda m: m.group(2), text) \
+        if _has_label else text
     # At least one leet character: the plain spellings
     # are already read below, and folding a plain
     # "SECRET" lowercased it out of the case-sensitive
@@ -1969,7 +1980,8 @@ def redact(text: str) -> str:
         return token
 
     text = re.sub(
-        r"[\uFF21-\uFF5A\uFF10-\uFF19_\uFF3F-]+"
+        r"(?<![\uFF21-\uFF5A\uFF10-\uFF19_\uFF3F-])"
+        r"[\uFF21-\uFF5A\uFF10-\uFF19_\uFF3F-]{1,128}"
         r"(?=[\uFF1D\uFF1A:=])",
         _fold_fullwidth, text)
     # An encoded key or separator is the same assignment:
@@ -2039,12 +2051,12 @@ def redact(text: str) -> str:
     # substrings, "author%3Dtehj" folded to "author=tehj"
     # and encoded prose changed under the reader.
     text = re.sub(
-        r"(?i)((?<![A-Za-z0-9_-])(?:[A-Za-z0-9_-]*"
+        r"(?i)((?<![A-Za-z0-9_-])(?:[A-Za-z0-9_-]{0,64}"
         r"(?:password(?!less)|passwd|passphrase|passcode|"
         r"secret(?!ary|ariat)|"
         r"token(?!ism|ised|ized|ising|izing)|"
         r"api[_-]?key|access[_-]?key|private[_-]?key|"
-        r"credential)[A-Za-z0-9_-]*|"
+        r"credential)[A-Za-z0-9_-]{0,64}|"
         r"(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"
         r"pin|cvv)(?:[_-][A-Za-z0-9]+)?))([\"']?)"
         # Spaces around the encoded/fullwidth separator
@@ -2062,10 +2074,10 @@ def redact(text: str) -> str:
         return header
 
     text = re.sub(
-        r"(?im)^([ \t]*[A-Za-z0-9_-]*"
+        r"(?im)^([ \t]*[A-Za-z0-9_-]{0,64}"
         r"(?:password|passwd|passphrase|secret|token|"
         r"api[_-]?key|access[_-]?key|private[_-]?key|"
-        r"credential)[A-Za-z0-9_-]*\s*:\s*[>|][+-]?\d*"
+        r"credential)[A-Za-z0-9_-]{0,64}\s*:\s*[>|][+-]?\d*"
         r"[ \t]*\r?\n)"
         r"([ \t]+)([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)",
         _block_scalar, text)
@@ -2073,8 +2085,8 @@ def redact(text: str) -> str:
     # after every comma: the key=value shape took "[12," and
     # left the remaining 63 bytes in the ledger.
     text = re.sub(
-        r"(?i)(\b[A-Za-z0-9_-]*(?:secret|private|seed|mnemonic)"
-        r"[A-Za-z0-9_-]*\s*[:=]\s*)\[[0-9,\s]+\]",
+        r"(?i)((?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:secret|private|seed|mnemonic)"
+        r"[A-Za-z0-9_-]{0,64}\s*[:=]\s*)\[[0-9,\s]+\]",
         r"\1[redacted]", text)
     # A markdown link puts the value where the URL goes:
     # "[password](hunter2secret)" and the reference and
@@ -2097,9 +2109,9 @@ def redact(text: str) -> str:
         r"api[_ -]?key|access[_ -]?key|private[_ -]?key|"
         r"secret|token|credentials?))\])"
         r"(\(|\[)"
-        r"((?=[^\s)\]]*\d|[^\s)\]]{10,}|"
-        r"(?-i:[^\s)\]]*[A-Z][^\s)\]]*[a-z]|"
-        r"[^\s)\]]*[a-z][^\s)\]]*[A-Z]))[^\s)\]]+)"
+        r"((?=[^\s)\]]{0,128}?\d|[^\s)\]]{10,}|"
+        r"(?-i:[^\s)\]]{0,128}?[A-Z][^\s)\]]{0,128}?[a-z]|"
+        r"[^\s)\]]{0,128}?[a-z][^\s)\]]{0,128}?[A-Z]))[^\s)\]]+)"
         r"(\)|\])",
         _link_secret, text)
     out = _redact_password_inputs(text)
@@ -2117,14 +2129,14 @@ def redact(text: str) -> str:
     # closed element. The credential gate keeps
     # "<password>field is required" documentation prose.
     out = re.sub(
-        r"(?i)(<(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_-]*"
+        r"(?i)(<(?:[A-Za-z0-9_-]{1,64}:)?[A-Za-z0-9_-]{0,64}"
         r"(?:password|passwd|passphrase|passcode|token|"
         r"secret|api[_-]?key|access[_-]?key|"
         r"private[_-]?key|credentials?)"
-        r"[A-Za-z0-9_-]*(?:\s[^>]*)?(?<!/)>)"
-        r"(?=[^<\s]*\d|[^<\s]{10,}|"
-        r"(?-i:[^<\s]*[A-Z][^<\s]*[a-z]|"
-        r"[^<\s]*[a-z][^<\s]*[A-Z]))[^<\r\n]+",
+        r"[A-Za-z0-9_-]{0,64}(?:\s[^>]*)?(?<!/)>)"
+        r"(?=[^<\s]{0,128}?\d|[^<\s]{10,}|"
+        r"(?-i:[^<\s]{0,128}?[A-Z][^<\s]{0,128}?[a-z]|"
+        r"[^<\s]{0,128}?[a-z][^<\s]{0,128}?[A-Z]))[^<\r\n]+",
         r"\1[redacted]", out)
     out = _XML_VALUE_SECRET.sub(r"\1[redacted]", out)
     out = _CODE_LABEL.sub(
@@ -2182,14 +2194,55 @@ def redact(text: str) -> str:
     if "chpasswd" in out.lower():
         out = re.sub(
             r"(?i)(\b[\w.-]+:)[^\s'\"]+"
-            r"(?=[^\r\n]*\bchpasswd\b)",
+            r"(?=[^\r\n]{0,1024}?\bchpasswd\b)",
             r"\1[redacted]", out)
         out = re.sub(
             r"(?i)(\bchpasswd\b[^\r\n]*?\b[\w.-]+:)"
             r"[^\s'\"]+",
             r"\1[redacted]", out)
-    out = _CLI_SECRET.sub(
-        lambda m: next(g for g in m.groups() if g) + "[redacted]", out)
+    _cli_triggers = (
+        "password", "passwd", "passphrase", "passcode",
+        "pass", "token", "secret", "credential", "creds",
+        "key", "login", "auth", "session", "cookie",
+        "jwt", "pin", "otp", "cvv", "cvc", "code",
+        "seed", "mnemonic", "community", "backup",
+        "recovery", "security", "maiden", "saml",
+        "assertion", "kerberos", "sshpass", "mysql",
+        "mariadb", "docker", "podman", "nerdctl",
+        "ssh-keygen", "zip", "7z", "rar", "openssl",
+        "storepass", "keypass", "htpasswd",
+        "ansible-vault", "net user", "net use",
+        "useradd", "usermod", "mkpasswd", "redis-cli",
+        "mongo", "cqlsh", "mosquitto", "lftp",
+        "rabbitmqctl", "etcdctl", "dscl", "pulumi",
+        "yarn", "npm", "pnpm", "composer", "vault",
+        "ngrok", "smbclient", "doctl", "helm",
+        "skopeo", "oras", "buildah", "crane", "twine",
+        "ncftp", "gem push", "sonar", "knife",
+        "chef-server-ctl", "vercel", "cargo", "nuget",
+        "sqlcmd", "osql", "bcp", "tsql", "sqsh",
+        "isql", "iusql", "certutil", "gopass",
+        "poetry", "choco", "rclone", "smbpasswd",
+        "keyvault", "mqtt", "ldap", "snmp",
+        "ipmitool", "cf login", "swift", "mc alias",
+        "hatch", "perforce", "p4", "tfvc", "sqlplus",
+        "expdp", "impdp", "sqlldr", "db2", "nodetool",
+        "cypher-shell", "cloudflared", "bundle",
+        "echo", "printf", "sudo", "wrangler",
+        "firebase", "fly", "gcloud", "schtasks",
+        "psexec", "winrs", "user_pw", "owner_pw",
+        "input_pw", "codecov", "identified by",
+        "db.auth", "config set", "kadmin", "addprinc",
+        "networkcredential", "getconnection",
+        "convertto-securestring", "--user", "pw",
+        "user", "az ", "bw ", "pass insert")
+    _lowered = out.lower()
+    if any(trigger in _lowered
+           for trigger in _cli_triggers) or re.search(
+            r":\d{2,5}:[^:\s]+:[^:\s]+:", out):
+        out = _CLI_SECRET.sub(
+            lambda m: next(g for g in m.groups() if g)
+            + "[redacted]", out)
     for _ in range(4):
         replaced = _MULTI_FLAG_SECRET.sub(r"\1[redacted]", out)
         if replaced == out:
