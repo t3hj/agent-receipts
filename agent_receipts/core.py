@@ -618,9 +618,12 @@ _CLI_SECRET = re.compile(
     # A compound key name followed by its value, space
     # separated: "aws configure set aws_secret_access_key
     # wJalr..." and a .netrc "machine h login u password x"
-    # carry no = or : for the key patterns to match.
+    # carry no = or : for the key patterns to match. A
+    # dash value is a flag, not the credential:
+    # "mosquitto_passwd -b passwd alice hunter2" ate -b
+    # and stranded the password.
     r"|(\b[A-Za-z0-9_]*_(?:secret|token|password|passwd|"
-    r"api_key)[A-Za-z0-9_]*\s*(?:[:=]\s*)?)\S+"
+    r"api_key)[A-Za-z0-9_]*\s*(?:[:=]\s*)?)(?![-])\S+"
     r"|(\blogin\s+\S+\s+password\s+)\S+"
     # A passphrase sentence is several words: taking one
     # word left "horse battery" of "correct horse battery".
