@@ -2626,6 +2626,44 @@ class TestRound72Redaction(unittest.TestCase):
                       "password; the story continues"):
             self.assertEqual(redact(prose), prose, prose)
 
+class TestRound73Redaction(unittest.TestCase):
+    def test_possessive_dash_and_bare_session_secrets(self):
+        # The possessive/key-label reversed sentence,
+        # em/en-dash, parenthesised and dot-colon
+        # separators, bare session/cookie/jwt labels,
+        # the "was" verb and joiner separators all
+        # leaked whole beside their covered twins.
+        secret = "hunter2secret"
+        for text in (secret + " is my password",
+                     secret + " is your password",
+                     secret + " is the api key",
+                     secret + "value is the access key",
+                     secret + " is a password",
+                     "password \u2014 " + secret,
+                     "password \u2013 " + secret,
+                     "password(" + secret + ")",
+                     "password.: " + secret,
+                     "session abc123secretvalue",
+                     "cookie abc123secretvalue",
+                     "jwt abc123secretvalue",
+                     "token was " + secret + "value",
+                     "secret was " + secret + "value",
+                     "api key was " + secret + "value",
+                     "password\u200c" + secret,
+                     "password\u200d" + secret,
+                     "session\u200babc123secretvalue"):
+            self.assertNotIn("hunter2secret", redact(text),
+                             text)
+            self.assertNotIn("abc123secret", redact(text),
+                             text)
+        for prose in ("security is my password policy",
+                      "session expired",
+                      "cookie policy applies",
+                      "jwt expiry is soon",
+                      "token was expired",
+                      "password (reset) flow"):
+            self.assertEqual(redact(prose), prose, prose)
+
 
 if __name__ == "__main__":
     unittest.main()
