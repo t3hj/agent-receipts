@@ -656,11 +656,21 @@ class TestSurrogateReceipts(unittest.TestCase):
             self.assertTrue(ok)
             # A line nested thousands deep fails verification
             # instead of crashing it with RecursionError.
-            path.write_text(
-                '{"a":' * 10000 + "1" + "}" * 10000 + "\n")
+            for line in ('{"a":' * 10000 + "1" + "}" * 10000,
+                         "[" * 10000 + "1" + "]" * 10000,
+                         '{"a":[' * 5000 + "1" + "]}" * 5000):
+                path.write_text(line + "\n")
+                ok, problems = verify(root)
+                self.assertFalse(ok)
+                self.assertTrue(
+                    any("nested" in p for p in problems))
+            # Brackets inside a string are text, not nesting:
+            # a title quoting code still verifies.
+            path.write_bytes(good)
+            record(root, title="brackets " + "[" * 200
+                   + ' "quoted ' + "]" * 200)
             ok, problems = verify(root)
-            self.assertFalse(ok)
-            self.assertTrue(any("nested" in p for p in problems))
+            self.assertTrue(ok, problems)
 
     def test_summary_of_corrupt_shapes_does_not_crash(self):
         for bad in ("notadict", {"git": "x"}, {"tests": 123},
