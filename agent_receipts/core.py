@@ -46,11 +46,11 @@ _SECRET_PATTERNS = [
                # contain a keyword, not key names.
                r"(?!(?:ary|ariat|ism|less|ship|ised|ized|"
                r"ising|izing)\b)"
-               r"[A-Za-z0-9_-]*\s*[:=]\s*\S+"),
+               r"[A-Za-z0-9_-]*\s*[:=]\s*(?!=)\S+"),
     # db_pass=, bind_pw=, user_pw=: the short suffix forms
     # every config file uses, past a pattern that only knew
     # the long names.
-    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*[_-](?:pass|pw)\s*[:=]\s*\S+"),
+    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*[_-](?:pass|pw)\s*[:=]\s*(?!=)\S+"),
     # CamelCase key names leaked beside their snake_case
     # twins: primaryKey=, instrumentationKey= (Azure's
     # spelling) and adminPass= carried the same credential
@@ -62,7 +62,7 @@ _SECRET_PATTERNS = [
                r"(?:(?-i:(?:Key|Pass)(?![a-z]))"
                r"|instrumentationkey|primarykey|secondarykey"
                r"|(?:admin|user|db|database|master|root)pass)"
-               r"[A-Za-z0-9]*\s*[:=]\s*\S+"),
+               r"[A-Za-z0-9]*\s*[:=]\s*(?!=)\S+"),
     re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
     # Provider tokens whose prefix is the only label they carry:
@@ -131,7 +131,9 @@ _SECRET_PATTERNS = [
                r"storepass|keypass|keystore[_-]?password|"
                r"truststore[_-]?password|"
                r"service[_-]?account[_-]?key)"
-               r"\s*[:=]\s*\S+"),
+               # (?!=): a comparison's second equals is
+               # not the value (see the fold in redact()).
+               r"\s*[:=]\s*(?!=)\S+"),
     # A seed/recovery/backup phrase is several words: the
     # key=value shape took only the first and left the rest
     # of the phrase that empties the wallet.
@@ -1627,7 +1629,7 @@ def redact(text: str) -> str:
         r"(?i)(?<![A-Za-z0-9_-])([A-Za-z0-9_-]*"
         r"(?:password|passwd|passphrase|passcode|"
         r"api[_-]?key|access[_-]?key|private[_-]?key|"
-        r"secret|token|credentials?)"
+        r"secret|token|credentials?|pin|cvv2?|otp|pw)"
         r"[A-Za-z0-9_-]*)\s*(?:===?|!==?|>=|<=|<>|=\s+=)"
         r"\s*(?=[\"']?\S{4,}(?:\s|$))"
         r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
