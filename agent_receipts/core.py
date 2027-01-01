@@ -733,7 +733,7 @@ _CLI_SECRET = re.compile(
     # only the password spelling of the sentence was read.
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
-    r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate)[_ -]?key|"
+    r"(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate)[_ -]?key|"
     r"client[_ -]?secret)\s+"
     r"(?:is|set to|changed to|reset to)\s*:?\s+)[^\r\n]+"
     # The other tenses are the same sentence: "password
