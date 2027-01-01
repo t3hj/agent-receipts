@@ -191,6 +191,11 @@ class ReceiptTests(unittest.TestCase):
         text = markdown_summary(r)
         self.assertIn("Not verified: mobile layout", text)
         self.assertIn("Approved by: nobody yet", text)
+        # The tool never fetches the URL, so the summary must not
+        # claim a live check it did not make.
+        self.assertIn("URL the recorder says they checked", text)
+        self.assertIn("does not fetch it", text)
+        self.assertNotIn("Verified live:", text)
 
 
     def test_redaction_covers_connection_strings_and_cookies(self):

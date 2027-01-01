@@ -41,7 +41,7 @@ def _main(argv: list[str] | None = None) -> int:
                      help="'command=exit_code', repeatable")
     rec.add_argument("--run-test", default="",
                      help="run this command now and record its real exit code")
-    rec.add_argument("--url", action="append", default=[], help="verified URL, repeatable")
+    rec.add_argument("--url", action="append", default=[], help="URL you checked yourself; recorded, not fetched. Repeatable")
     rec.add_argument("--claim", action="append", default=[])
     rec.add_argument("--unverified", action="append", default=[])
     rec.add_argument("--approver", default="")

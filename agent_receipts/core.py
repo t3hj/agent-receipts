@@ -1157,10 +1157,10 @@ def _has_surrogate(value) -> bool:
 
 
 def _is_verified_url(value) -> bool:
-    """An http(s) URL with a host. "Verified live:
-    javascript:alert(1)", "not a url" and "https://" all
-    verified clean beside a real link, so the proof line
-    claimed a live check of something that is not a page."""
+    """An http(s) URL with a host. "javascript:alert(1)",
+    "not a url" and "https://" all verified clean beside a
+    real link, so the summary claimed a checked page that
+    is not a page at all. Shape only: never fetched."""
     if not isinstance(value, str) or not value.strip() \
             or any(char.isspace() or ord(char) < 0x20
                    for char in value):
@@ -1506,7 +1506,7 @@ def markdown_summary(receipt: dict) -> str:
     # A hand-built corrupt shape is summarised as the empty
     # receipt it is, not a traceback: a string receipt, a
     # string git, tests=123 and a bare-string verified_urls
-    # (iterated one character per "Verified live" line) all
+    # (iterated one character per URL line) all
     # crashed or forged lines here.
     if not isinstance(receipt, dict):
         receipt = {}
@@ -1543,7 +1543,8 @@ def markdown_summary(receipt: dict) -> str:
             f"FAILED (exit {_flat(code) if _is_int(code) else '?'})"
         lines.append(f"- Test `{_flat(t.get('command', ''))}`: {mark}")
     for url in _list("verified_urls"):
-        lines.append(f"- Verified live: {_flat(url)}")
+        lines.append("- URL the recorder says they checked "
+                     f"(this tool does not fetch it): {_flat(url)}")
     for claim in _list("claims"):
         lines.append(f"- Claim: {_flat(claim)}")
     for item in _list("unverified"):

@@ -51,7 +51,9 @@ python -m agent_receipts summary  # Markdown block for a pull request
 
 `--run-test` runs the command and records its real exit code, so a
 failing build is recorded as failing. `--test "pytest=0"` records a
-result you already have.
+result you already have. `--url` is your assertion that you checked
+that page yourself: the tool checks the URL is well-formed, records
+it, and never fetches it, so it cannot confirm the page was live.
 
 ## Example output
 
@@ -78,7 +80,7 @@ Full example: [examples/dogfood-summary.md](examples/dogfood-summary.md).
 - Timestamp, title, summary, actor and approver
 - Git head commit and changed files
 - Test commands with exit codes
-- URLs verified live
+- URLs the recorder says they checked — recorded as given, never fetched by this tool
 - Claims made, and an explicit list of what was not verified
 - SHA-256 hash chained to the previous receipt
 
