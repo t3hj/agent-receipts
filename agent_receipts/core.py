@@ -827,8 +827,15 @@ _CLI_SECRET = re.compile(
     # "update-password --current-password hunter2": the
     # label ate the flag as its ten-plus-character value
     # and stranded the password. A value starting with
-    # -- is the next flag, not a credential.
-    r"(?!--)(?=[^\s]{0,128}?\d|(?-i:[^\s]{0,128}?[A-Z][^\s]{0,128}?[a-z]|"
+    # -- is the next flag, not a credential. A second
+    # label is not the value either: "private key
+    # passphrase hunter2" ate "passphrase" (ten-plus
+    # characters) and stranded the password after it;
+    # the second label redacts its own value.
+    r"(?!--)(?!(?:passphrase|password|passwd|passcode|"
+    r"token|secret|credentials?)\s+"
+    r"(?:[^\s]{0,128}?\d|[^\s]{10,}))"
+    r"(?=[^\s]{0,128}?\d|(?-i:[^\s]{0,128}?[A-Z][^\s]{0,128}?[a-z]|"
     r"[^\s]{0,128}?[a-z][^\s]{0,128}?[A-Z])|[^\s]{10,})\S+"
     # Redis AUTH, one or two arguments, and PowerShell's
     # -Password / ConvertTo-SecureString spellings carry
@@ -1471,7 +1478,11 @@ _DIGEST_RESPONSE = re.compile(
 # quoted-secret pattern wanted quotes round the value and
 # the key=value pattern wanted the separator straight after
 # the key name. The short names are whole segments only, so
-# "author"=tehj stays prose.
+# "author"=tehj stays prose. A container is not the
+# value: {"credentials": {"password": "hunter2"}}
+# consumed {"password": as the credentials value and
+# left the password standing; the inner key redacts
+# its own value once the container is left alone.
 _QUOTED_KEY_VALUE = re.compile(
     r"""(?i)(["'`](?:[A-Za-z0-9_-]{0,64}"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|"""
@@ -1481,7 +1492,7 @@ _QUOTED_KEY_VALUE = re.compile(
     r"""totp)[A-Za-z0-9_-]{0,64}|"""
     r"""(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"""
     r"""pin|cvv)(?:[_-][A-Za-z0-9]+)?)["'`]\s*[:=]\s*)"""
-    r"""(?![\"'])[^\s,}\]]+""")
+    r"""(?![\"']|\{|\[\s*\{)[^\s,}\]]+""")
 # A fat arrow is an assignment too: password => hunter
 # redacted the ">" as the value and left the password
 # standing after it. Quoted keys/values ride the same
@@ -1503,8 +1514,10 @@ _FAT_ARROW_SECRET = re.compile(
     r"""\s*(?:=>|-->|->|→)\s*)"""
     # A scheme word is not the value: "auth -> Bearer
     # hunter2" redacted "Bearer" and left the token.
+    # A container is not the value either: "auth =>
+    # {token => hunter2}" consumed {token the same way.
     r"""(?:(?i:bearer|basic|token)\s+)?"""
-    r"""(?:'[^'\r\n]*'|"[^"\r\n]*"|[^\s,}\]]+)""")
+    r"""(?:'[^'\r\n]*'|"[^"\r\n]*"|(?!\{|\[\s*\{)[^\s,}\]]+)""")
 
 
 def _redact_password_inputs(text: str) -> str:
@@ -1752,9 +1765,15 @@ def redact(text: str) -> str:
     text = re.sub(
         r"(?i)\bsession[ _-]id\s*[:=]?\s*" + _cred,
         "session_id=", text)
+    # The backslash of an encoded separator is not a
+    # separator itself: "password\u003a hunter2secret"
+    # folded at the "\" and redacted "u003a" as the
+    # value, leaving the password standing after it.
+    # The encoded-separator fold below reads it whole.
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
-        r"secret|token)\s*[;|\\]\s*" + _cred,
+        r"secret|token)\s*(?:[;|]|\\(?![uxU][0-9a-fA-F{]))"
+        r"\s*" + _cred,
         r"\1=", text)
     # The comma spelling is the same paste in a CSV row
     # or a note ("password,hunter2secret"): it leaked
@@ -1779,9 +1798,16 @@ def redact(text: str) -> str:
         r"access[ _-]?key|private[ _-]?key|credentials?)"
         r"\s*[\])}]\s*[:=]?\s*" + _cred_strict,
         r"\1=", text)
+    # The % or & opening an encoded separator is not an
+    # exotic separator either: "password%3A hunter2secret"
+    # and "password&#58; hunter2secret" folded at the
+    # %/& and redacted "3A"/"#58;" as the value, leaving
+    # the password after it. A bare % or & still folds.
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
-        r"secret|token)(?:\s*[~#*+&%!?^]\s*|%20)"
+        r"secret|token)(?:\s*(?:[~#*+!?^]"
+        r"|&(?!(?:#|[a-z]+;))"
+        r"|%(?![0-9a-f]{2}))\s*|%20)"
         + _cred_strict,
         r"\1=", text)
     text = re.sub(
