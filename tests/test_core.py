@@ -2392,5 +2392,23 @@ class TestKeyLabelSpaceForms(unittest.TestCase):
                      "signing key rotation"):
             self.assertEqual(redact(text), text, text)
 
+
+class TestFoldedCredentialHeaders(unittest.TestCase):
+    def test_scheme_and_token_split_over_lines_redact(self):
+        # The header pattern ate the scheme word on the
+        # first line and left the token under it.
+        for text, secret in (
+                ("Authorization: Bearer\nabcdef1234567890token",
+                 "abcdef1234567890"),
+                ("Authorization: Basic\ndXNlcjpoaW50ZXIy",
+                 "dXNlcjpoaW50ZXIy"),
+                ("Authorization: Bearer abcdef1234\n 567890token",
+                 "567890token"),
+                ("X-Api-Key: abcdef1234\n 567890token",
+                 "567890token"),
+                ("Cookie: session=abcdef1234\n 567890",
+                 "567890")):
+            self.assertNotIn(secret, redact(text), text)
+
 if __name__ == "__main__":
     unittest.main()

@@ -1802,6 +1802,29 @@ def redact(text: str) -> str:
         r"|hook\.[A-Za-z0-9.-]*\.make\.com)"
         r"\.?(?::\d+)?/\S+",
         "[redacted]", out)
+    # A folded credential header puts the token (or its
+    # tail) on the next, indented line: "Authorization:
+    # Bearer\n abc..." redacted the scheme word and left
+    # the token standing under it, and a split token left
+    # its second half. The indented single-token
+    # continuation is part of the header value.
+    out = re.sub(
+        r"(?im)^([ \t]*(?:(?:[a-z0-9]+-)*"
+        r"(?:authorization|authentication|auth|token|"
+        r"secret|password|passwd|credentials?|api-key|"
+        r"access-key|subscription-key|cookie)"
+        r"(?:-[a-z0-9]+)*)[ \t]*:[^\r\n]*)"
+        r"\r?\n[ \t]+\S+[ \t]*$",
+        r"\1 [redacted]", out)
+    # The unindented paste is the same split: the scheme
+    # word ends the header line and the token starts the
+    # next one with no folding whitespace.
+    out = re.sub(
+        r"(?im)^([ \t]*(?:[a-z0-9]+-)*authorization"
+        r"[ \t]*:[ \t]*(?:bearer|basic|token|digest|"
+        r"negotiate|ntlm|apikey|api-key)[ \t]*)"
+        r"\r?\n[ \t]*\S+[ \t]*$",
+        r"\1[redacted]", out)
     out = _AUTH_HEADER.sub(r"\1[redacted]", out)
     out = _COOKIE.sub(
         lambda m: (m.group(1) + "[redacted]") if m.group(1)
