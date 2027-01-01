@@ -1969,5 +1969,63 @@ class TestCliFlagAndBareCodeForms(unittest.TestCase):
             "hunter2secret", redact("redis-cli AUTH hunter2secret"))
 
 
+class TestDeployAndDatabaseToolForms(unittest.TestCase):
+    def test_positional_and_stdin_fed_secrets_redact(self):
+        # vercel env add ate the environment name as the
+        # label's value and left the secret standing; cargo
+        # login / nuget / sqlcmd / isql / certutil / keytool
+        # variants and here-string stdin feeds leaked whole.
+        for text in (
+                "vercel env add API_KEY production hunter2secret",
+                "vercel env add API_KEY preview hunter2secret --yes",
+                "vercel env add API_KEY production <<< hunter2secret",
+                "cargo login hunter2secret",
+                "cargo login --registry myreg hunter2secret",
+                "nuget setapikey hunter2secret "
+                "-source https://api.nuget.org",
+                "nuget push pkg.nupkg hunter2secret "
+                "-source https://api.nuget.org",
+                "dotnet nuget push pkg.nupkg -k hunter2secret",
+                "sqlcmd -S server -U alice -P hunter2secret",
+                "bcp db.dbo.t out data.txt -S server -U alice "
+                "-P hunter2secret -c",
+                "isql -v DSN alice hunter2secret",
+                "isql DSN alice hunter2secret -v",
+                "certutil -f -p hunter2secret -importpfx cert.pfx",
+                "keytool -importkeystore -srcstorepass "
+                "hunter2secret -deststorepass hunter2secret",
+                "pass insert email/alice hunter2secret",
+                "gopass insert email/alice hunter2secret",
+                "wrangler secret put API_KEY <<< hunter2secret",
+                "echo hunter2secret | wrangler secret put API_KEY",
+                "firebase functions:secrets:set API_KEY "
+                "<<< hunter2secret",
+                "echo hunter2secret | fly secrets import",
+                "podman login --password-stdin "
+                "registry.example.com <<< hunter2secret",
+                "pass insert -e email/alice <<< hunter2secret",
+                "gh auth login --with-token <<< hunter2secret"):
+            self.assertNotIn("hunter2secret", redact(text), text)
+        # The environment name is not the secret.
+        self.assertIn(
+            "production",
+            redact("vercel env add API_KEY production "
+                   "hunter2secret"))
+        for text in (
+                "cargo build --release",
+                "vercel env ls production",
+                "nuget push pkg.nupkg "
+                "-source https://api.nuget.org",
+                "isql -v DSN alice",
+                "pass insert email/alice",
+                "pass generate email/alice 20",
+                "minisign -G -p pub -s sec -W",
+                "signify -G -p pub -s sec",
+                "sqlcmd -S server -E -Q 'select 1'",
+                "certutil -hashfile file.zip SHA256",
+                "echo hello | wrangler deploy"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
