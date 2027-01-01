@@ -2088,6 +2088,77 @@ class TestDeployAndDatabaseToolForms(unittest.TestCase):
                 "mysecret"):
             self.assertEqual(redact(text), text)
 
+    def test_flag_shadowed_and_account_tool_secrets(self):
+        # A boolean flag ate the following --password flag
+        # as its value; rabbitmqctl change_password,
+        # mosquitto --pw, bw/cf/swift/mc/hatch/p4/tfvc,
+        # Oracle user/pass@db, db2 USING, nodetool -pw,
+        # cypher-shell -p, vault unseal, cloudflared
+        # service install, bundle config credentials and
+        # docker-secret/az-devops stdin feeds leaked whole.
+        for text in (
+                "tool --token-auth --password hunter2secret",
+                "argocd account update-password "
+                "--current-password hunter2secret "
+                "--new-password newpass99",
+                "rabbitmqctl change_password alice "
+                "hunter2secret",
+                "mosquitto_sub --pw hunter2secret -t topic",
+                "mosquitto_passwd -b passwd alice "
+                "hunter2secret",
+                "bw login alice@example.com hunter2secret",
+                "bw unlock hunter2secret",
+                "cf login -u admin -p hunter2secret",
+                "swift -A https://auth -U admin "
+                "-K hunter2secret list",
+                "mc alias set minio https://minio.example.com "
+                "admin hunter2secret",
+                "hatch publish -a hunter2secret",
+                "p4 login -p hunter2secret",
+                "p4 -P hunter2secret sync",
+                "tfvc get /login:admin,hunter2secret",
+                "sqlplus admin/hunter2secret@PRODDB",
+                "expdp admin/hunter2secret@PRODDB "
+                "directory=DATA_PUMP_DIR",
+                "db2 connect to PROD user admin "
+                "using hunter2secret",
+                "nodetool -u admin -pw hunter2secret status",
+                "cypher-shell -u neo4j -p hunter2secret",
+                "vault operator unseal hunter2secret",
+                "cloudflared service install hunter2secret",
+                "netbird up --setup-key hunter2secret",
+                "flatpak remote-add "
+                "--authenticator-arg=hunter2secret flathub "
+                "https://flathub.org/repo",
+                "npm publish --otp hunter2secret",
+                "bundle config set --global "
+                "rubygems.pkg.github.com admin:hunter2secret",
+                "bundle config set rubygems.pkg.github.com "
+                "hunter2secret",
+                "echo hunter2secret | docker secret create "
+                "db_password -",
+                "echo hunter2secret | az devops login",
+                "az devops login <<< hunter2secret",
+                'System.setProperty("api.key", '
+                '"hunter2secret")',
+                "call (020) 7946 0958 tomorrow",
+                "call +44 20 7946 0958 tomorrow",
+                "phone: +1 (415) 555-0132"):
+            self.assertNotIn("hunter2secret", redact(text), text)
+            self.assertNotIn("7946 0958", redact(text), text)
+            self.assertNotIn("555-0132", redact(text), text)
+        for text in (
+                "tool --password --help",
+                "bundle config set path vendor/bundle",
+                "bundle config set mirror.https://rubygems.org "
+                "https://mirror.example.com",
+                "bw login --apikey",
+                "vault operator unseal -reset",
+                "echo hello | docker secret list",
+                "order 1234 5678 shipped",
+                "version 1.20 7946 0958 notes"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
