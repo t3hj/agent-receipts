@@ -2747,5 +2747,133 @@ class TestRound75Redaction(unittest.TestCase):
                             text[:40])
 
 
+
+class TestRound76Redaction(unittest.TestCase):
+    def test_compound_assignment_and_quoted_label_secrets(self):
+        # Compound assignment, the R arrows, a quoted
+        # label with a bare value, a full-stop separator,
+        # the small-form colons, an owner between label
+        # and colon and the article-less reversed sentence
+        # all leaked whole beside their plain twins, as
+        # did every word after the first of a multiword
+        # "api key:" value.
+        secret = "hunter2secret"
+        for text in ("password ?= " + secret,
+                     "password += " + secret,
+                     "password ||= " + secret,
+                     "password ??= " + secret,
+                     "password .= " + secret,
+                     "token <- " + secret,
+                     "token <<- " + secret,
+                     "'password' " + secret,
+                     '"password" ' + secret,
+                     "password. " + secret,
+                     "password\ufe55" + secret,
+                     "password\u2236" + secret,
+                     "password\ufe66" + secret,
+                     "password\u2254" + secret,
+                     "password for admin: " + secret,
+                     "password (admin): " + secret,
+                     secret + " is password",
+                     secret + " (password)",
+                     "Authorization: Bearer abc123\n"
+                     " def456secret extra"):
+            self.assertNotIn(secret, redact(text), text)
+            self.assertNotIn("def456secret", redact(text),
+                             text)
+        for text in ("api key: correct horse battery",
+                     "private key: correct horse battery",
+                     "secret key: correct horse battery",
+                     "pass: correct horse battery"):
+            out = redact(text)
+            self.assertNotIn("horse", out, text)
+            self.assertNotIn("battery", out, text)
+        for prose in ("token <- expired session",
+                      "'password' reset flow",
+                      "password. Reset flow follows",
+                      "reset is password policy",
+                      "hunter (password) field",
+                      "password for admin: reset "
+                      "instructions",
+                      "password (admin): reset "
+                      "instructions",
+                      "token ||= expired"):
+            self.assertEqual(redact(prose), prose, prose)
+
+    def test_more_adversarial_summaries_stay_linear(self):
+        # Hyphen, dot, dash, underscore, fullwidth and
+        # bracket-link soups timed out past six seconds:
+        # the auth-header, cookie, camel-key, email,
+        # byte-array and fullwidth scans retried at every
+        # offset, the credential gates scanned the whole
+        # value token, and the CLI pattern tried a hundred
+        # alternatives over text with no command in it.
+        import time
+        shapes = (("a-" * 10000),
+                  ("a." * 10000),
+                  ("-" * 20000),
+                  ("_" * 20000),
+                  ("\uff41" * 20000),
+                  ("[password](" * 1800)[:20000],
+                  ("a_password_" * 1800)[:20000],
+                  ("password=" * 2200)[:20000],
+                  ("?token=" * 2800)[:20000],
+                  ("sk-" * 6600)[:20000])
+        for text in shapes:
+            start = time.monotonic()
+            redact(text)
+            self.assertLess(time.monotonic() - start, 5,
+                            text[:40])
+
+    def test_timestamp_slack_is_exact_and_cumulative(self):
+        # Timedelta.days floors: 47 hours future or
+        # backwards read as one day and passed, and
+        # stepping back 23 hours at a time walked a
+        # ledger back years inside the slack.
+        from datetime import (datetime, timedelta,
+                              timezone)
+        from agent_receipts.core import canonical
+        now = datetime.now(timezone.utc)
+
+        def tampered_ok(offsets):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for index in range(len(offsets)):
+                    record(root, title=f"t{index}")
+                receipts = read_receipts(root)
+                prev = GENESIS
+                for receipt, hours in zip(receipts,
+                                          offsets):
+                    receipt["timestamp"] = (
+                        now + timedelta(hours=hours)
+                    ).isoformat()
+                    receipt["prev_hash"] = prev
+                    receipt["hash"] = receipt_hash(receipt)
+                    prev = receipt["hash"]
+                ledger_path(root).write_text(
+                    "".join(canonical(r) + "\n"
+                            for r in receipts))
+                ok, _ = verify(root)
+                return ok
+
+        self.assertFalse(tampered_ok([47]))
+        self.assertTrue(tampered_ok([23]))
+        self.assertFalse(tampered_ok([0, -47]))
+        self.assertFalse(tampered_ok(
+            [0, -23, -46, -69, -92]))
+        self.assertTrue(tampered_ok([-2, -1]))
+
+    def test_implausibly_long_ledger_line_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record(root, title="one")
+            with ledger_path(root).open("a") as handle:
+                handle.write("x" * 8_000_001 + "\n")
+            ok, problems = verify(root)
+            self.assertFalse(ok)
+            self.assertTrue(any("implausibly long" in p
+                                for p in problems))
+
+
 if __name__ == "__main__":
     unittest.main()
