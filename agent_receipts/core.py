@@ -491,13 +491,15 @@ _ESCAPED_QUOTED_SECRET = re.compile(
 # os.environ.setdefault('API_KEY', '...') and
 # os.putenv('API_KEY', '...') all leaked whole. A
 # non-secret key (PATH) and a one-argument getenv stay.
+# Java's System.setProperty("api.key", ...) is the same
+# setter with a dotted key name.
 _TWO_ARG_SECRET = re.compile(
     r"""(?i)\b((?:setenvironmentvariable|setdefault|putenv|setproperty|"""
-    r"""setenv)\s*\(\s*(["'])[A-Za-z0-9_-]*"""
-    r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
+    r"""setenv)\s*\(\s*(["'])[A-Za-z0-9_.-]*"""
+    r"""(?:api[._-]?key|access[._-]?key|private[._-]?key|secret|"""
     r"""token|password|passwd|pwd|credentials?|auth|session|"""
     r"""cookie|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
-    r"""[A-Za-z0-9_-]*\2\s*,\s*)(["'])(?:\\.|[^"'\\])*\3""")
+    r"""[A-Za-z0-9_.-]*\2\s*,\s*)(["'])(?:\\.|[^"'\\])*\3""")
 # A session cookie is a credential with an unremarkable name: the
 # key=value patterns above never matched sessionid= or csrftoken=.
 _COOKIE = re.compile(
