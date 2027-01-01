@@ -2595,5 +2595,37 @@ class TestComparisonVerbAndCredsSecrets(unittest.TestCase):
             self.assertEqual(redact(prose), prose, prose)
 
 
+class TestRound72Redaction(unittest.TestCase):
+    def test_reversed_bare_and_zero_width_secrets(self):
+        # The value-first sentence, the spaced session
+        # id, no-space semicolon/pipe separators, the
+        # parenthesised verb, bare Authorization/creds/
+        # login/pass labels and a zero-width separator
+        # all leaked whole beside their covered twins.
+        secret = "hunter2secret"
+        for text in (secret + " is the password",
+                     secret + " was the password",
+                     "`" + secret + "` is the password",
+                     "session id: " + secret,
+                     "password;" + secret,
+                     "password|" + secret,
+                     "password (is) " + secret,
+                     "Authorization " + secret,
+                     "creds " + secret,
+                     "login " + secret,
+                     "pass " + secret,
+                     "password\u200b" + secret,
+                     "password\ufeff" + secret):
+            self.assertNotIn(secret, redact(text), text)
+        for prose in ("security is the password policy",
+                      "login registry.example.com",
+                      "pass the word around",
+                      "creds are handled by the vault",
+                      "authorization is required",
+                      "session id is required",
+                      "password; the story continues"):
+            self.assertEqual(redact(prose), prose, prose)
+
+
 if __name__ == "__main__":
     unittest.main()
