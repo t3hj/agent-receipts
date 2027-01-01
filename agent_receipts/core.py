@@ -1679,6 +1679,29 @@ def redact(text: str) -> str:
         r"token|api[ _-]?key|access[ _-]?key|"
         r"private[ _-]?key|session[ _-]?id|credentials?)\b)",
         "[redacted]", text)
+    # The parenthetical reversed form names the value
+    # first too: "hunter2secret (my password)" leaked
+    # whole beside "hunter2secret is my password".
+    # Credential-gated, so "security (my password
+    # policy)" stays prose.
+    text = re.sub(
+        r"(?i)(?<![\w@.-])[\"'`]?"
+        r"(?=\S{4,}[\"'`]?\s*\(\s*"
+        r"(?:the|my|your|our|his|her|their|a|an)\s+"
+        r"(?:password|passwd|passphrase|passcode|secret|"
+        r"token|api[ _-]?key|access[ _-]?key|"
+        r"private[ _-]?key|session[ _-]?id|credentials?)"
+        r"\s*\))"
+        r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
+        r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
+        r"\S*[a-z]\S*[A-Z]\S*)))"
+        r"\S+?(?=[\"'`]?\s*\(\s*"
+        r"(?:the|my|your|our|his|her|their|a|an)\s+"
+        r"(?:password|passwd|passphrase|passcode|secret|"
+        r"token|api[ _-]?key|access[ _-]?key|"
+        r"private[ _-]?key|session[ _-]?id|credentials?)"
+        r"\s*\))",
+        "[redacted]", text)
     # "session id: hunter2secret" leaked beside the
     # session_id= form, "password;hunter2secret" and
     # "password|hunter2secret" beside their spaced
@@ -1703,6 +1726,15 @@ def redact(text: str) -> str:
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
         r"secret|token)\s*[;|\\]\s*" + _cred,
+        r"\1=", text)
+    # The comma spelling is the same paste in a CSV row
+    # or a note ("password,hunter2secret"): it leaked
+    # whole beside the semicolon form. Strict gate, so
+    # "password, token rotation and secret sharing"
+    # stays prose.
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token)\s*,\s*" + _cred_strict,
         r"\1=", text)
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
@@ -1736,8 +1768,13 @@ def redact(text: str) -> str:
                r"secret|token|api[ _-]?key|"
                r"access[ _-]?key|private[ _-]?key|"
                r"credentials?)")
+    # The minus sign, bullet and middot are the same
+    # separator typed another way ("password \u2212
+    # hunter2secret", "token \u2022 hunter2secret"):
+    # each leaked whole beside the em/en dash.
     text = re.sub(
-        r"(?i)\b" + _labels + r"\s*[\u2014\u2013]\s*"
+        r"(?i)\b" + _labels
+        + r"\s*[\u2014\u2013\u2212\u2022\u00b7]\s*"
         + _cred, r"\1=", text)
     text = re.sub(
         r"(?i)\b" + _labels + r"\(" + _cred,
@@ -1976,7 +2013,11 @@ def redact(text: str) -> str:
         r"credential)[A-Za-z0-9_-]*|"
         r"(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"
         r"pin|cvv)(?:[_-][A-Za-z0-9]+)?))([\"']?)"
-        + _encoded_sep,
+        # Spaces around the encoded/fullwidth separator
+        # are the same assignment: "password \uff1a
+        # hunter2secret" leaked whole beside the
+        # unspaced fullwidth form.
+        + r"\s*" + _encoded_sep + r"\s*",
         r"\1\2=", text)
     # A YAML block scalar puts the secret on the following
     # indented lines: "password: >\n  hunter2" redacted the
