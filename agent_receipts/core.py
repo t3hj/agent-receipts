@@ -656,6 +656,11 @@ _CLI_SECRET = re.compile(
     # "login credentials admin hunter2" carries the pair
     # with no password label for the shape above.
     r"|(\blogin credentials?\s+\S+\s+)\S+"
+    # "login: admin/hunter2secret" and the spaced slash
+    # carry the pair the same way; the credential-look
+    # gate keeps "login: admin / dashboard" prose.
+    r"|(\blogin\s*[:=]\s*[^\s/]+\s*/\s*)"
+    r"(?=[^\s]*\d|[^\s]{10,})\S+"
     # A passphrase sentence is several words: taking one
     # word left "horse battery" of "correct horse battery".
     # pwd/passwd are the same sentence, and "the password
@@ -1420,6 +1425,10 @@ _QUOTED_KEY_VALUE = re.compile(
 # redacted the ">" as the value and left the password
 # standing after it. Quoted keys/values ride the same
 # pattern; passwordless/secretary/status stay prose.
+# The thin and Unicode arrows are the same assignment in
+# a note ("password -> hunter2", "api_key → hunter2",
+# "secret key -> hunter2") and leaked whole beside the
+# fat-arrow form.
 _FAT_ARROW_SECRET = re.compile(
     r"""(?i)((?<![A-Za-z0-9_-])(?:["'`]?)(?:[A-Za-z0-9_-]*"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|"""
@@ -1427,8 +1436,13 @@ _FAT_ARROW_SECRET = re.compile(
     r"""secret(?!ary|ariat)|"""
     r"""token(?!ism|ised|ized|ising|izing)|credential|pwd|"""
     r"""totp)[A-Za-z0-9_-]*|"""
+    r"""(?:api|access|private|secret) key|client secret|"""
     r"""(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"""
-    r"""pin|cvv)(?:[_-][A-Za-z0-9]+)?)(?:["'`]?)\s*=>\s*)"""
+    r"""pin|cvv)(?:[_-][A-Za-z0-9]+)?)(?:["'`]?)"""
+    r"""\s*(?:=>|-->|->|→)\s*)"""
+    # A scheme word is not the value: "auth -> Bearer
+    # hunter2" redacted "Bearer" and left the token.
+    r"""(?:(?i:bearer|basic|token)\s+)?"""
     r"""(?:'[^'\r\n]*'|"[^"\r\n]*"|[^\s,}\]]+)""")
 
 
@@ -1529,6 +1543,23 @@ def redact(text: str) -> str:
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
         r"\1(?=\s*[:=])",
+        lambda m: m.group(2), text)
+    # The emphasised (or backticked) label with a bare
+    # space value is the same paste: "**Password**
+    # hunter2secret", "*api key* abc123" and "`token`
+    # abc123" leaked beside the plain "password hunter2"
+    # form, because the fold above wanted a colon or
+    # equals. Fold only where the next token looks like
+    # a credential, so "**password** reset flow" and
+    # "`token` expiry" stay prose.
+    text = re.sub(
+        r"(?i)(\*{1,2}|_{1,2}|`)"
+        r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
+        r"passcode|api[_ -]?key|access[_ -]?key|"
+        r"private[_ -]?key|secret|token|credentials?))"
+        r"\1(?=\s+(?!--)(?:\S*\d\S*|\S{10,}|"
+        r"(?-i:\S*[A-Z]\S*[a-z]\S*|\S*[a-z]\S*[A-Z]\S*))"
+        r"(?:\s|$))",
         lambda m: m.group(2), text)
     # At least one leet character: the plain spellings
     # are already read below, and folding a plain
