@@ -1262,12 +1262,25 @@ class TestSentenceAndIdentityLabels(unittest.TestCase):
                      "door code: 7788", "access code 7788",
                      "alarm code is 7788",
                      "unlock code is 7788",
-                     "gate code is 7788", "safe code is 7788"):
+                     "gate code is 7788", "safe code is 7788",
+                     "garage code is 7788",
+                     "buzzer code 7788",
+                     "intercom code is 7788",
+                     "keypad code is 7788", "key code: 7788",
+                     "combination is 12-34-56",
+                     "safe combination: 12 34 56",
+                     "locker combination is 7788",
+                     "ssn is 123456789"):
             self.assertNotIn("7788", redact(text), text)
             self.assertNotIn("4321", redact(text), text)
+            self.assertNotIn("12-34-56", redact(text), text)
+            self.assertNotIn("12 34 56", redact(text), text)
+            self.assertNotIn("123456789", redact(text), text)
         for text in ("access code review is done",
                      "door code rotation is monthly",
-                     "pin code entry is required"):
+                     "pin code entry is required",
+                     "combination lock is fitted",
+                     "key code review is done"):
             self.assertEqual(redact(text), text)
 
 

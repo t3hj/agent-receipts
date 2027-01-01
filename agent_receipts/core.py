@@ -464,9 +464,15 @@ _CODE_LABEL = re.compile(
     # 4321". Digit-gated, so "access code review is
     # done" and "door code rotation is monthly" stay
     # prose.
+    # The garage/buzzer/intercom/keypad/key spellings and
+    # a combination ("safe combination: 12 34 56",
+    # "combination is 12-34-56") leaked beside door code.
     r"|\b((?:pin|door|access|alarm|unlock|reset|gate|"
-    r"entry|safe|locker) code\s*(?:is|:|=|(?=\d))\s*)"
+    r"entry|safe|locker|garage|buzzer|intercom|keypad|"
+    r"key) code\s*(?:is|:|=|(?=\d))\s*)"
     r"\d(?:[ ]?\d){2,}"
+    r"|\b((?:(?:safe|locker|gate|door)\s+)?combination"
+    r"\s*(?:is|:|=|(?=\d))\s*)\d[\d -]*\d"
     r"|\b((?:your|the) code\s+is\s+)\d(?:[ ]?\d){2,}")
 
 # Dotted/underscored/slashed groups are how cards are typed
@@ -540,7 +546,9 @@ def _redact_payment(text: str) -> str:
     out = re.sub(
         r"(?i)\b(?:ssn|social security(?: number)?)"
         r"\s*(?:is\s+|[:#]\s*)?"
-        r"\d{3}[- ]\d{2}[- ]\d{4}\b",
+        # A labelled SSN with no separators ("ssn is
+        # 123456789") leaked beside the grouped form.
+        r"(?:\d{3}[- ]\d{2}[- ]\d{4}|\d{9})\b",
         "[redacted]", out)
     out = re.sub(
         r"(?i)\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?"
@@ -890,7 +898,8 @@ def redact(text: str) -> str:
     out = _XML_SECRET.sub(r"\1[redacted]\4", out)
     out = _XML_VALUE_SECRET.sub(r"\1[redacted]", out)
     out = _CODE_LABEL.sub(
-        lambda m: (m.group(1) or m.group(2) or m.group(3))
+        lambda m: (m.group(1) or m.group(2) or m.group(3)
+                   or m.group(4))
         + "[redacted]", out)
     out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
     out = _PASSPHRASE.sub(r"\1[redacted]", out)
