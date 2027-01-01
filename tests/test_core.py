@@ -1805,6 +1805,34 @@ class TestCliFlagAndBareCodeForms(unittest.TestCase):
                      "NTLM authentication is enabled"):
             self.assertEqual(redact(text), text)
 
+    def test_camelcase_key_and_pass_names_redact(self):
+        # primaryKey=/adminPass= leaked beside their
+        # snake_case twins, quoted, numeric, XML and
+        # two-argument forms included; monkey/compass/
+        # Keynote stay prose.
+        for text, secret in (
+                ("primaryKey=abc123def456", "abc123def456"),
+                ('"primaryKey": "abc123def456"',
+                 "abc123def456"),
+                ("'adminPass': 'hunter2'", "hunter2"),
+                ('{"instrumentationKey": 12345678}',
+                 "12345678"),
+                ("InstrumentationKey=12345678-1234-1234-"
+                 "1234-123456789abc", "12345678-1234"),
+                ("primarykey=abc123def456", "abc123def456"),
+                ("adminpass=hunter2", "hunter2"),
+                ("<primaryKey>abc123def456</primaryKey>",
+                 "abc123def456"),
+                ("os.environ.setdefault('primaryKey', "
+                 "'abc123def456')", "abc123def456")):
+            self.assertNotIn(secret, redact(text), text)
+        for text in ("monkey=banana", "compass=north",
+                     '{"monkey": "banana"}',
+                     '"compass": "north"',
+                     "Keynote=speaker", "keyboard=us",
+                     "bypass=1"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
