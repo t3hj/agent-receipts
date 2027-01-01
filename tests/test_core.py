@@ -783,6 +783,27 @@ class TestSummaryStructure(unittest.TestCase):
             self.assertNotIn("\n" + summary + "\n", text)
             self.assertIn("\\", text.splitlines()[2])
 
+class TestVerifiedUrlsAndFences(unittest.TestCase):
+    def test_verified_live_must_be_a_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for url in ("javascript:alert(1)", "not a url",
+                        "ftp://example.com/x", "https://",
+                        "https://example.com:99999/x"):
+                with self.assertRaises(ValueError, msg=url):
+                    record(root, title="T", urls=[url])
+            record(root, title="T",
+                   urls=["https://example.com/page"])
+            self.assertTrue(verify(root)[0])
+
+    def test_summary_cannot_open_a_tilde_fence(self):
+        text = markdown_summary(
+            {"index": 0, "title": "T", "summary": "~~~",
+             "hash": "a" * 64})
+        self.assertNotIn("\n~~~\n", text)
+        self.assertIn("\\~~~", text)
+
+
 class TestBlankProofFields(unittest.TestCase):
     def test_blank_proof_is_not_proof(self):
         with tempfile.TemporaryDirectory() as tmp:

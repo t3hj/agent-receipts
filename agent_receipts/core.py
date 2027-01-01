@@ -15,6 +15,7 @@ import subprocess
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 LEDGER_DIR = ".agent-receipts"
 LEDGER_FILE = "receipts.jsonl"
@@ -736,6 +737,25 @@ def _has_surrogate(value) -> bool:
     return False
 
 
+def _is_verified_url(value) -> bool:
+    """An http(s) URL with a host. "Verified live:
+    javascript:alert(1)", "not a url" and "https://" all
+    verified clean beside a real link, so the proof line
+    claimed a live check of something that is not a page."""
+    if not isinstance(value, str) or not value.strip() \
+            or any(char.isspace() or ord(char) < 0x20
+                   for char in value):
+        return False
+    try:
+        parts = urlsplit(value.strip())
+        # Accessing port raises on an out-of-range port.
+        _ = parts.port
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") \
+        and bool(parts.hostname)
+
+
 def _shape_problems(receipt: dict, index: int) -> list[str]:
     """Fields a receipt must carry before its hash means anything.
 
@@ -803,12 +823,16 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
             and item["command"].strip()
             and _is_int(item.get("exit_code")) for item in tests):
         bad("tests")
-    for field in ("verified_urls", "claims", "unverified"):
+    for field in ("claims", "unverified"):
         value = receipt.get(field)
         if not isinstance(value, list) or not all(
                 isinstance(item, str) and item.strip()
                 for item in value):
             bad(field)
+    urls = receipt.get("verified_urls")
+    if not isinstance(urls, list) or not all(
+            _is_verified_url(item) for item in urls):
+        bad("verified_urls")
     for field in ("prev_hash", "hash"):
         value = receipt.get(field)
         if not isinstance(value, str) or not _HEX64.match(value):
@@ -854,7 +878,12 @@ def record(root: Path, *, title: str, summary: str = "",
                          ("actor", actor)):
         if not isinstance(value, str):
             raise ValueError(f"{field} must be a string")
-    for field, value in (("urls", urls), ("claims", claims),
+    if urls is not None and (not isinstance(urls, list)
+                             or not all(_is_verified_url(u)
+                                        for u in urls)):
+        raise ValueError(
+            "urls must be a list of http(s) URLs with a host")
+    for field, value in (("claims", claims),
                          ("unverified", unverified)):
         if value is not None and (not isinstance(value, list)
                                   or not all(isinstance(v, str)
@@ -984,7 +1013,12 @@ def _flat(text: str) -> str:
     # "# Approved by everyone" rendered as a heading in the
     # proof a reviewer reads, and "- item" / "1. item" as a
     # list the receipt never made. Escape the opener.
-    if re.match(r"#{1,6}(?:\s|$)", flat):
+    # A tilde fence opener on its own line swallows the
+    # rest of the summary into a code block, hiding the
+    # approval and hash lines under it.
+    if re.match(r"~{3,}", flat):
+        flat = "\\" + flat
+    elif re.match(r"#{1,6}(?:\s|$)", flat):
         flat = "\\" + flat
     elif re.match(r"[-+*]\s", flat):
         flat = "\\" + flat
