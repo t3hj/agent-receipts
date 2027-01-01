@@ -831,6 +831,28 @@ class TestBlankProofFields(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     record(root, title="T", **kwargs)
 
+class TestSpaceSeparatedSecrets(unittest.TestCase):
+    def test_label_and_value_space_separated_redact(self):
+        for text in (
+                "password hunter2secret",
+                "token abc123secretvalue",
+                "api key abc123secretvalue",
+                "AUTH hunter2secret",
+                "AUTH default hunter2secret",
+                "-Password hunter2secret",
+                "ConvertTo-SecureString hunter2secret -AsPlainText",
+                "\uff50\uff41\uff53\uff53\uff57\uff4f\uff52\uff44"
+                "\uff1dhunter2secret"):
+            self.assertNotIn("hunter2", redact(text), text)
+            self.assertNotIn("abc123secret", redact(text), text)
+
+    def test_label_prose_stays_prose(self):
+        for text in ("Fixed the token counter",
+                     "password reset works",
+                     "secret santa party",
+                     "password manager app"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -266,7 +266,28 @@ _CLI_SECRET = re.compile(
     # word: "backup codes: 1234-5678 9012-3456" leaked
     # whole beside the singular recovery_code= form.
     r"|(\b(?:backup|recovery) codes?\s*"
-    r"(?:is|are|[:=]|(?=\d))\s*)[^\r\n]+")
+    r"(?:is|are|[:=]|(?=\d))\s*)[^\r\n]+"
+    # A label and its value, space separated, is how the
+    # secret is pasted from a note: "password hunter2",
+    # "token abc123...", "api key abc123..." all leaked
+    # beside their key=value twins. The value must look
+    # like a credential (a digit, mixed case or ten-plus
+    # characters) so "password reset", "token counter"
+    # and "secret santa" stay prose.
+    r"|(\b(?:password|passwd|passphrase|pwd|token|secret|"
+    r"api[_ -]?key|access[_ -]?key|private[_ -]?key|"
+    r"client[_ -]?secret)\s+)"
+    r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
+    r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
+    # Redis AUTH, one or two arguments, and PowerShell's
+    # -Password / ConvertTo-SecureString spellings carry
+    # the same credential with no separator at all.
+    r"|(\bAUTH\s+(?:\S+\s+)?)"
+    r"(?=[^\s]*\d|[^\s]{10,})\S+"
+    r"|(-(?:Password|Passphrase|Token|Secret|ApiKey)"
+    r"(?:=|\s+))(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bConvertTo-SecureString\s+(?:-String\s+)?)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
 
 
 # A labelled one-time code, however it is spaced: the
@@ -460,6 +481,28 @@ def redact(text: str) -> str:
         r"""(["'])((?:\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}"""
         r"""|[^"'\\])+)\1(?=\s*[:=])""",
         _fold_escaped_key, text)
+    # Fullwidth letters are the same key: a key written
+    # in fullwidth Latin with a fullwidth equals leaked
+    # whole while the separator-only fold read neither.
+    # Fold a fullwidth token only when it names a secret.
+    def _fold_fullwidth(match):
+        token = match.group(0)
+        folded = "".join(
+            chr(ord(char) - 0xFEE0)
+            if 0xFF01 <= ord(char) <= 0xFF5E else char
+            for char in token)
+        if re.search(
+                r"(?i)password|passwd|passphrase|passcode|"
+                r"secret|token|api[_-]?key|access[_-]?key|"
+                r"private[_-]?key|credential|auth|session|"
+                r"cookie|otp|pin|cvv", folded):
+            return folded
+        return token
+
+    text = re.sub(
+        r"[\uFF21-\uFF5A\uFF10-\uFF19_\uFF3F-]+"
+        r"(?=[\uFF1D\uFF1A:=])",
+        _fold_fullwidth, text)
     # An encoded key or separator is the same assignment:
     # "pass&#119;ord=", "&quot;password&quot;:",
     # "pass%77ord=" and "password%3D..." hid the key or the
