@@ -3054,6 +3054,52 @@ class TestRound77Redaction(unittest.TestCase):
                       "the public key is documented"):
             self.assertEqual(redact(prose), prose)
 
+    def test_store_key_names_redact_in_every_form(self):
+        # vault_key=/kms_key=/root_key=/jwt_key= and
+        # their store-key twins leaked whole beside the
+        # redacted master_key=, and the quoted/XML/
+        # two-argument twins named signing_key but not
+        # the rest of the *_key family: {"ssh_key": ...}
+        # and <master_key>...</master_key> leaked beside
+        # their unquoted twins.
+        for name in ("vault", "kms", "root", "jwt",
+                     "webhook", "cookie", "keystore",
+                     "truststore", "wallet", "database",
+                     "db", "data", "session"):
+            for text in (
+                    f"{name}_key: abc123secretvalue",
+                    f"{name} key: abc123secretvalue",
+                    f"the {name} key is abc123secretvalue",
+                    f"{name}_key abc123secretvalue"):
+                self.assertNotIn("abc123secretvalue",
+                                 redact(text), text)
+        for name in ("ssh_key", "gpg_key", "master_key",
+                     "encryption_key", "deploy_key",
+                     "license_key", "product_key",
+                     "app_key", "client_key", "shared_key",
+                     "consumer_key", "account_key",
+                     "vault_key", "wallet_key"):
+            for text in (
+                    '{"%s": "abc123secretvalue"}' % name,
+                    "<%s>abc123secretvalue</%s>"
+                    % (name, name),
+                    "setenv('%s', 'abc123secretvalue')"
+                    % name.upper()):
+                self.assertNotIn("abc123secretvalue",
+                                 redact(text), text)
+        self.assertNotIn(
+            "words secret",
+            redact('master_key="two words secret"'))
+        for prose in ("sort_key: abc123secretvalue",
+                      "public_key: abc123secretvalue",
+                      "primary_key: abc123secretvalue",
+                      "foreign_key: abc123secretvalue",
+                      "vault key rotation is monthly",
+                      "session key handling guide",
+                      '{"public_key": "abc123secretvalue"}',
+                      '{"sort_key": "name"}'):
+            self.assertEqual(redact(prose), prose)
+
 
 if __name__ == "__main__":
     unittest.main()
