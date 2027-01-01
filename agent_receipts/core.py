@@ -1537,10 +1537,18 @@ def redact(text: str) -> str:
     # "password<ZWSP>hunter2secret" into one word no
     # pattern read. Turn it into the space it renders
     # as, credential-gated, before the strip below.
+    # The joiner spellings are the same separator:
+    # "password<ZWJ>hunter2secret" and
+    # "session<ZWSP>abc123secret" joined label and
+    # value into one word no pattern read, beside the
+    # ZWSP/BOM forms above. Credential-gated, so a
+    # joiner inside ordinary text stays.
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
-        r"secret|token|credentials?)"
-        r"[\u200b\ufeff\u2060]+"
+        r"secret|token|credentials?|session|cookie|jwt|"
+        r"api[ _-]?key|access[ _-]?key|private[ _-]?key)"
+        r"[\u200b\u200c\u200d\ufeff\u2060-\u2064"
+        r"\u00ad\u180e]+"
         r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
         r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
         r"\S*[a-z]\S*[A-Z]\S*)))",
@@ -1651,19 +1659,25 @@ def redact(text: str) -> str:
     # The reversed sentence names the value first:
     # "hunter2secret is the password" and the backticked
     # spelling leaked whole beside "the password is
-    # hunter2secret". Credential-gated, so "security is
+    # hunter2secret", and the possessive and key-label
+    # forms ("is my password", "is the api key") beside
+    # that. Credential-gated, so "security is
     # the password policy" stays prose.
     text = re.sub(
         r"(?i)(?<![\w@.-])[\"'`]?"
-        r"(?=\S{4,}[\"'`]?\s+(?:is|was)\s+the\s+"
+        r"(?=\S{4,}[\"'`]?\s+(?:is|was)\s+"
+        r"(?:the|my|your|our|his|her|their|a|an)\s+"
         r"(?:password|passwd|passphrase|passcode|secret|"
-        r"token)\b)"
+        r"token|api[ _-]?key|access[ _-]?key|"
+        r"private[ _-]?key|session[ _-]?id|credentials?)\b)"
         r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
         r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
         r"\S*[a-z]\S*[A-Z]\S*)))"
-        r"\S+?(?=[\"'`]?\s+(?:is|was)\s+the\s+"
+        r"\S+?(?=[\"'`]?\s+(?:is|was)\s+"
+        r"(?:the|my|your|our|his|her|their|a|an)\s+"
         r"(?:password|passwd|passphrase|passcode|secret|"
-        r"token)\b)",
+        r"token|api[ _-]?key|access[ _-]?key|"
+        r"private[ _-]?key|session[ _-]?id|credentials?)\b)",
         "[redacted]", text)
     # "session id: hunter2secret" leaked beside the
     # session_id= form, "password;hunter2secret" and
@@ -1708,6 +1722,44 @@ def redact(text: str) -> str:
         r"(?i)\b(?:login|pass)\s+" + _cred_strict
         + r"(?![\w.-]*\.[a-z]{2,}\b)",
         "login password=", text)
+    # The same paste with other separators and bare
+    # labels: "password — hunter2secret" (em/en dash),
+    # "password(hunter2secret)", "password.: hunter2"
+    # and a bare "session abc123secret" / "cookie
+    # abc123secret" / "jwt abc123secret" leaked whole
+    # beside their colon forms, and "token was
+    # hunter2secret" beside "token is ...".
+    # Credential-gated, so "session expired", "cookie
+    # policy", "jwt expiry" and "token was expired"
+    # stay prose.
+    _labels = (r"(password|passwd|passphrase|passcode|"
+               r"secret|token|api[ _-]?key|"
+               r"access[ _-]?key|private[ _-]?key|"
+               r"credentials?)")
+    text = re.sub(
+        r"(?i)\b" + _labels + r"\s*[\u2014\u2013]\s*"
+        + _cred, r"\1=", text)
+    text = re.sub(
+        r"(?i)\b" + _labels + r"\(" + _cred,
+        r"\1=", text)
+    text = re.sub(
+        r"(?i)\b" + _labels + r"\.\s*[:=]\s*"
+        + _cred, r"\1=", text)
+    text = re.sub(
+        r"(?i)\b" + _labels + r"\s+was\s+" + _cred,
+        r"\1=", text)
+    text = re.sub(
+        r"(?i)\bsession\s+" + _cred_strict
+        + r"(?![\w.-]*\.[a-z]{2,}\b)",
+        "session_id=", text)
+    text = re.sub(
+        r"(?i)\bcookie\s+" + _cred_strict
+        + r"(?![\w.-]*\.[a-z]{2,}\b)",
+        "cookie=", text)
+    text = re.sub(
+        r"(?i)\bjwt\s+" + _cred_strict
+        + r"(?![\w.-]*\.[a-z]{2,}\b)",
+        "token=", text)
     # The emphasised (or backticked) label with a bare
     # space value is the same paste: "**Password**
     # hunter2secret", "*api key* abc123" and "`token`
