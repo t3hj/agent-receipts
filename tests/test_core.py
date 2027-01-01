@@ -1053,5 +1053,22 @@ class TestLabelledIdentityNumbers(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestIdentityKeyValueForms(unittest.TestCase):
+    def test_key_value_identity_and_security_answers_redact(self):
+        for text, leaked in (
+                ("account_no=12345678", "12345678"),
+                ("sort_code=040675", "040675"),
+                ("passport_no=XUK1234567", "XUK1234567"),
+                ("national_insurance_number=AB123456C",
+                 "AB123456C"),
+                ("date_of_birth=2005-10-12", "2005"),
+                ("mother's maiden name: Smith", "Smith"),
+                ("security answer: Fluffy the cat", "Fluffy"),
+                ("security_question_answer=Fluffy", "Fluffy")):
+            self.assertNotIn(leaked, redact(text), text)
+        self.assertEqual(redact("order_id=12345678"),
+                         "order_id=12345678")
+
+
 if __name__ == "__main__":
     unittest.main()

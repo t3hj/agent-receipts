@@ -432,11 +432,16 @@ def _redact_payment(text: str) -> str:
     # Insurance number and an SSN all walked past the card
     # and IBAN checks. Label-gated (the NI shape alone is
     # distinctive enough bare) so order ids stay readable.
+    # The key=value spellings of the same labels leaked:
+    # sort_code=040675, account_no=12345678 and
+    # passport_no=... walked past patterns that only knew
+    # the spaced label and the hyphenated value.
     out = re.sub(
-        r"(?i)\b(sort[ -]?code\s*[:#]?\s*)\d{2}[- ]\d{2}[- ]\d{2}\b",
+        r"(?i)\b(sort[\s_-]?code\s*[:=#]?\s*)"
+        r"(?:\d{2}[- ]\d{2}[- ]\d{2}|\d{6})\b",
         r"\1[redacted]", out)
     out = re.sub(
-        r"(?i)\b(account\s*(?:number|no\.?|#)?\s*[:#]?\s*)"
+        r"(?i)\b(account[\s_-]*(?:number|no\.?|#)?\s*[:=#]?\s*)"
         r"(?:\d{8}|\d{4}[ -]\d{4})\b",
         r"\1[redacted]", out)
     out = re.sub(
@@ -457,7 +462,7 @@ def _redact_payment(text: str) -> str:
     # groups ("123 456 789"); a digit must appear somewhere
     # so prose after the label stays readable.
     out = re.sub(
-        r"(?i)\b(passport\s*(?:number|no\.?|#)?\s*[:#]?\s*)"
+        r"(?i)\b(passport[\s_-]*(?:number|no\.?|#)?\s*[:=#]?\s*)"
         r"(?=[A-Za-z0-9 ]*\d)[A-Za-z0-9]{3,12}"
         r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){0,3}\b",
         r"\1[redacted]", out)
@@ -508,6 +513,24 @@ def _redact_payment(text: str) -> str:
         r"(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?" + month +
         r"\s+\d{4}|" + month + r"\s+\d{1,2}(?:st|nd|rd|th)?,?"
         r"\s+\d{4})\b",
+        r"\1[redacted]", out)
+    # date_of_birth=2005-10-12 and
+    # national_insurance_number=QQ123456C are the same
+    # identity fields in key=value form; a security answer
+    # and a mother's maiden name are credentials outright.
+    out = re.sub(
+        r"(?i)\b((?:date[\s_-]*of[\s_-]*birth|dob)"
+        r"\s*[:=#]\s*)\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b((?:national[\s_-]*insurance"
+        r"(?:[\s_-]*number)?|ni[\s_-]*number)\s*[:=#]?\s*)"
+        r"[A-Za-z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-Za-z]\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b((?:security[\s_-]*(?:question[\s_-]*)?answer"
+        r"|mother'?s[\s_-]*maiden[\s_-]*name|maiden[\s_-]*name)"
+        r"\s*[:=#]\s*)[^\r\n]+",
         r"\1[redacted]", out)
     return out
 
