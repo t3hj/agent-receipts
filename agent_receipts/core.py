@@ -2383,7 +2383,12 @@ def record(root: Path, *, title: str, summary: str = "",
                     + "; ".join(problems))
         prev = receipts[-1]["hash"] if receipts else GENESIS
         git = git_info(root)
-        git["changed_files"] = [redact(name) for name in git["changed_files"]]
+        # Two files named after the secrets they hold
+        # redacted to the same entry, and record() wrote a
+        # receipt its own verify() rejected as duplicated;
+        # redaction can also reorder the sorted list.
+        git["changed_files"] = sorted(
+            {redact(name) for name in git["changed_files"]})
         receipt = {
             "version": 1,
             "index": len(receipts),
@@ -2404,6 +2409,15 @@ def record(root: Path, *, title: str, summary: str = "",
             "prev_hash": prev,
         }
         receipt["hash"] = receipt_hash(receipt)
+        # Last guard: never write a receipt verify() would
+        # reject (a redacted field grown past its cap, a
+        # changed-file list past the shape limit). Refusing
+        # loudly beats burying an unverifiable receipt.
+        problems = _shape_problems(receipt, receipt["index"])
+        if problems:
+            raise ValueError(
+                "refusing to record a receipt that would not "
+                "verify: " + "; ".join(problems))
         # A ledger whose last line lost its newline (an editor,
         # a truncated copy) verified clean, then the next
         # append concatenated two receipts onto one line and
