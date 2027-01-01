@@ -1885,5 +1885,89 @@ class TestCliFlagAndBareCodeForms(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+    def test_account_tools_stdin_and_misredacted_flags(self):
+        # dscl/security/pulumi/yarn/composer/vault/ngrok/
+        # smbclient/doctl/registry-login credentials leaked,
+        # several beside a mis-redaction that ate the flag,
+        # hostname or account name instead: "auth login"
+        # read as Redis AUTH, "-password" inside
+        # add-generic-password read as PowerShell, and the
+        # boolean --with-token/--passwd-on-stdin flags ate
+        # the next word while the stdin password stood.
+        for text in (
+                "yarn config set npmAuthToken hunter2secret",
+                "echo hunter2secret | passwd --stdin bob",
+                "printf '%s' hunter2secret | sudo -S ls",
+                "printf hunter2secret | passwd --stdin bob",
+                "dscl . -passwd /Users/bob hunter2secret",
+                "dscl . -passwd /Users/bob oldpass1 newpass2",
+                "security add-generic-password -a bob "
+                "-s svc -w hunter2secret",
+                "security add-internet-password -a bob "
+                "-s example.com -w hunter2secret",
+                "smbclient //server/share -U bob%hunter2secret",
+                "smbclient //server/share "
+                "--user=bob%hunter2secret",
+                "doctl auth init -t hunter2secret",
+                "doctl auth init --access-token hunter2secret",
+                "pulumi config set --secret dbPassword "
+                "hunter2secret",
+                "pulumi config set dbPassword hunter2secret "
+                "--secret",
+                "echo hunter2secret | gh auth login "
+                "--with-token",
+                "echo hunter2secret | pass insert -e email/bob",
+                "echo hunter2secret | openconnect "
+                "--passwd-on-stdin vpn.example.com",
+                "echo hunter2secret | docker login -u bob "
+                "--password-stdin",
+                "helm registry login registry.example.com "
+                "-u bob -p hunter2secret",
+                "skopeo login -u bob -p hunter2secret "
+                "registry.example.com",
+                "crane auth login registry.example.com "
+                "-u bob -p hunter2secret",
+                "oras login registry.example.com "
+                "-u bob -p hunter2secret",
+                "sonar-scanner -Dsonar.login=hunter2secret",
+                "gem push gem.gem --key hunter2secret",
+                "twine upload -p hunter2secret dist/*",
+                "composer config --global "
+                "github-oauth.github.com hunter2secret",
+                "composer config http-basic.example.com bob "
+                "hunter2secret",
+                "vault login hunter2secret",
+                "ncftp -u bob -p hunter2secret ftp.example.com",
+                "tailscale up --authkey hunter2secret",
+                "ngrok config add-authtoken hunter2secret",
+                "ngrok authtoken hunter2secret",
+                "knife client create bob hunter2secret"):
+            self.assertNotIn("hunter2secret", redact(text), text)
+            self.assertNotIn("oldpass1", redact(text), text)
+            self.assertNotIn("newpass2", redact(text), text)
+        for text in (
+                "gh auth status",
+                "crane auth login registry.example.com",
+                "security find-generic-password -a bob "
+                "-s svc -w",
+                "pulumi config set region us-east-1",
+                "echo hello | sudo ls",
+                "echo hello | gh auth status",
+                "dscl . -read /Users/bob",
+                "yarn config set registry "
+                "https://registry.example.com",
+                "openconnect --passwd-on-stdin "
+                "vpn.example.com",
+                "twine upload --repository-url "
+                "https://example.com dist/*",
+                "gem push --host https://example.com gem.gem"):
+            self.assertEqual(redact(text), text)
+        # Redis AUTH itself still redacts.
+        self.assertNotIn(
+            "hunter2secret", redact("AUTH default hunter2secret"))
+        self.assertNotIn(
+            "hunter2secret", redact("redis-cli AUTH hunter2secret"))
+
+
 if __name__ == "__main__":
     unittest.main()
