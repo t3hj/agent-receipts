@@ -3141,5 +3141,29 @@ class TestRound77Redaction(unittest.TestCase):
             self.assertEqual(redact(prose), prose)
 
 
+class InitTests(unittest.TestCase):
+    def test_init_does_not_call_a_broken_ledger_ready(self):
+        # Init over a tampered or malformed ledger
+        # printed "ready" and exited 0; the next record
+        # then refused and verify failed.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(
+                main(["--root", str(root), "init"]), 0)
+            record(root, title="First receipt")
+            self.assertEqual(
+                main(["--root", str(root), "init"]), 0)
+            ledger = ledger_path(root)
+            ledger.write_text('{"tampered": true}\n')
+            self.assertEqual(
+                main(["--root", str(root), "init"]), 1)
+            ledger.write_text("not json\n")
+            self.assertEqual(
+                main(["--root", str(root), "init"]), 2)
+            ledger.write_text("\n\n")
+            self.assertEqual(
+                main(["--root", str(root), "init"]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
