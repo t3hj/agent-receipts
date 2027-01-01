@@ -1460,6 +1460,27 @@ class TestBareProviderTokens(unittest.TestCase):
         text = "channel https://discord.com/channels/123/456"
         self.assertEqual(redact(text), text)
 
+    def test_http_and_protocol_relative_webhooks_redact(self):
+        # Only the https spelling was read: an http:// or
+        # protocol-relative Discord/Slack/Telegram/Teams
+        # webhook leaked whole beside its https twin.
+        for text in (
+                "hook http://discord.com/api/webhooks/"
+                "123456/abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook //canary.discord.com/api/v10/webhooks/"
+                "123456/abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook http://hooks.slack.com/services/T123/"
+                "B123/abcdefghijklmnopqrstuvwxyz",
+                "bot http://api.telegram.org/bot123456789:"
+                "AAEabcdefghijklmnopqrstuvwxyz1234567/sendMessage",
+                "hook http://outlook.office.com/webhook/"
+                "abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook //example.webhook.office.com/"
+                "abcdefghijklmnopqrstuvwxyz0123456789"):
+            self.assertNotIn(text.split()[-1], redact(text), text)
+        text = "channel http://discord.com/channels/123/456"
+        self.assertEqual(redact(text), text)
+
     def test_trigger_inngest_and_friends_redact(self):
         # Trigger.dev/Inngest/Paddle/Apify/Kaggle/W&B/
         # Sonar/CircleCI/RubyGems/PubNub-secret/Matrix/
