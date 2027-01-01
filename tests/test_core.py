@@ -2962,5 +2962,26 @@ class TestRound77Redaction(unittest.TestCase):
             self.assertEqual(len(receipt["verified_urls"]), 2)
             self.assertTrue(verify(root)[0])
 
+
+    def test_fullwidth_joiners_heavy_arrows_modifier_colons(self):
+        for text in ("api\uff3fkey: hunter2secret",
+                     "api\uff0ekey: hunter2secret",
+                     "api\uff0fkey: hunter2secret",
+                     "private\uff3ckey: hunter2secret",
+                     "api\u2022key: hunter2secret",
+                     "api\tkey: hunter2secret",
+                     "password \u21d2 hunter2secret",
+                     "password \u2794 hunter2secret",
+                     "password ->> hunter2secret",
+                     "password \u02f8 hunter2secret",
+                     "password \ua789 hunter2secret",
+                     "password \u205d hunter2secret"):
+            self.assertNotIn("hunter2secret",
+                             redact(text), text)
+        for prose in ("the api\uff3fkey file is documented",
+                      "api\uff0ekey rotation policy",
+                      "the password \u02f8 policy"):
+            self.assertEqual(redact(prose), prose)
+
 if __name__ == "__main__":
     unittest.main()
