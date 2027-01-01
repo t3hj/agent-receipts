@@ -774,8 +774,9 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
              "verified_urls", "claims", "unverified",
              "prev_hash", "hash"}
     if set(receipt) - known:
-        bad("unknown fields " + ", ".join(
-            sorted(set(receipt) - known)))
+        problems.append(
+            f"receipt {index}: unknown fields "
+            + ", ".join(sorted(set(receipt) - known)))
     # A lone surrogate (JSON "\ud800") crashed receipt_hash
     # encoding instead of failing verification: no strict
     # parser or UTF-8 reader can read that receipt back.
