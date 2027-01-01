@@ -959,6 +959,37 @@ _DIGEST_RESPONSE = re.compile(
     # hash; only the Authorization: header form redacted.
     r"(?i)(\bDigest\b[^\r\n]*?\bresponse\s*=\s*)"
     r"""(?:"[^"]*"|'[^']*'|[^\s,]+)""")
+# A quoted key with an unquoted value is the same assignment
+# as the quoted-value form: "password"=hunter, 'api_key':
+# hunter and `password`=hunter all leaked whole, because the
+# quoted-secret pattern wanted quotes round the value and
+# the key=value pattern wanted the separator straight after
+# the key name. The short names are whole segments only, so
+# "author"=tehj stays prose.
+_QUOTED_KEY_VALUE = re.compile(
+    r"""(?i)(["'`](?:[A-Za-z0-9_-]*"""
+    r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|"""
+    r"""password(?!less)|passwd|passphrase|passcode|"""
+    r"""secret(?!ary|ariat)|"""
+    r"""token(?!ism|ised|ized|ising|izing)|credential|pwd|"""
+    r"""totp)[A-Za-z0-9_-]*|"""
+    r"""(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"""
+    r"""pin|cvv)(?:[_-][A-Za-z0-9]+)?)["'`]\s*[:=]\s*)"""
+    r"""(?![\"'])[^\s,}\]]+""")
+# A fat arrow is an assignment too: password => hunter
+# redacted the ">" as the value and left the password
+# standing after it. Quoted keys/values ride the same
+# pattern; passwordless/secretary/status stay prose.
+_FAT_ARROW_SECRET = re.compile(
+    r"""(?i)((?:["'`]?)(?:[A-Za-z0-9_-]*"""
+    r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|"""
+    r"""password(?!less)|passwd|passphrase|passcode|"""
+    r"""secret(?!ary|ariat)|"""
+    r"""token(?!ism|ised|ized|ising|izing)|credential|pwd|"""
+    r"""totp)[A-Za-z0-9_-]*|"""
+    r"""(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"""
+    r"""pin|cvv)(?:[_-][A-Za-z0-9]+)?)(?:["'`]?)\s*=>\s*)"""
+    r"""(?:'[^'\r\n]*'|"[^"\r\n]*"|[^\s,}\]]+)""")
 
 
 def _redact_password_inputs(text: str) -> str:
@@ -1027,23 +1058,51 @@ def redact(text: str) -> str:
         "Т": "T", "Х": "X",
     }
 
+    # The short names fold as whole segments (or camel
+    # compounds) only: as substrings, a lookalike "author"
+    # or "secretary" folded into plain prose spelling and
+    # changed under the reader.
+    def _names_secret(folded):
+        return re.search(
+            r"(?i)password(?!less)|passwd|passphrase|"
+            r"passcode|secret(?!ary|ariat)|"
+            r"token(?!ism|ised|ized|ising|izing)|"
+            r"api[_-]?key|access[_-]?key|private[_-]?key|"
+            r"credential|(?:^|[_-])(?:auth|session|cookie|"
+            r"otp|pin|cvv)(?:[_-]|$)",
+            folded) is not None or re.search(
+            r"(?i:auth|session|cookie|otp|pin|cvv)"
+            r"(?=[A-Z])", folded) is not None
+
     def _fold_key(match):
         token = match.group(0)
-        folded = "".join(
+        # NFKC folds the compatibility spellings a reader
+        # sees as the same key: mathematical bold, monospace,
+        # circled and super/subscript letters all leaked
+        # whole beside the fullwidth form. Variation
+        # selectors, the Arabic letter mark, Mongolian and
+        # Khmer invisible vowels and Hangul fillers inside
+        # the key are the zero-width trick with other code
+        # points.
+        import unicodedata as _unicodedata
+
+        folded = _unicodedata.normalize("NFKC", "".join(
             confusables.get(char, char) for char in token
             if not 0x0300 <= ord(char) <= 0x036F
-            and ord(char) not in (0x200C, 0x200D))
-        if re.search(
-                r"(?i)password|passwd|passphrase|passcode|"
-                r"secret|token|api[_-]?key|access[_-]?key|"
-                r"private[_-]?key|credential|auth|session|"
-                r"cookie|otp|pin|cvv", folded):
+            and not 0xFE00 <= ord(char) <= 0xFE0F
+            and not 0x180B <= ord(char) <= 0x180D
+            and ord(char) not in (
+                0x200C, 0x200D, 0x061C, 0x17B4, 0x17B5,
+                0x115F, 0x1160, 0x3164, 0xFFA0)))
+        if _names_secret(folded):
             return folded
         return token
 
     text = re.sub(
-        r"[A-Za-z\u0370-\u03FF\u0400-\u04FF]"
-        r"[\w\u0300-\u036F\u200C\u200D-]*"
+        r"[^\W\d_]"
+        r"[\w\u0300-\u036F\u200C\u200D\uFE00-\uFE0F"
+        r"\u061C\u180B-\u180D\u17B4\u17B5\u115F\u1160"
+        r"\u3164\uFFA0-]*"
         r"(?=[\"']?\s*[:=])",
         _fold_key, text)
     # An escaped key is the same key: {"\u0070assword": ...}
@@ -1052,22 +1111,35 @@ def redact(text: str) -> str:
     # Decode escapes in a quoted key only when the decoded
     # key names a secret, so other escaped keys stay as
     # written.
+    # The other string escapes are the same key again:
+    # Python's \U00000070, JavaScript's \u{70} and the
+    # octal \160 hid the name beside \u0070/\x70.
+    def _decode_escapes(body):
+        def _char(match):
+            digits = next(g for g in match.groups() if g)
+            base = 8 if match.group(5) else 16
+            try:
+                return chr(int(digits, base))
+            except (ValueError, OverflowError):
+                return match.group(0)
+
+        return re.sub(
+            r"\\u\{([0-9a-fA-F]{1,6})\}"
+            r"|\\U([0-9a-fA-F]{8})|\\u([0-9a-fA-F]{4})"
+            r"|\\x([0-9a-fA-F]{2})|\\([0-7]{3})",
+            _char, body)
+
     def _fold_escaped_key(match):
         quote, body = match.group(1), match.group(2)
-        decoded = re.sub(
-            r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})",
-            lambda m: chr(int(m.group(1) or m.group(2), 16)),
-            body)
-        if re.search(
-                r"(?i)password|passwd|passphrase|passcode|"
-                r"secret|token|api[_-]?key|access[_-]?key|"
-                r"private[_-]?key|credential|auth|session|"
-                r"cookie|otp|pin|cvv", decoded):
+        decoded = _decode_escapes(body)
+        if _names_secret(decoded):
             return quote + decoded + quote
         return match.group(0)
 
     text = re.sub(
-        r"""(["'])((?:\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}"""
+        r"""(["'])((?:\\u\{[0-9a-fA-F]{1,6}\}"""
+        r"""|\\U[0-9a-fA-F]{8}|\\u[0-9a-fA-F]{4}"""
+        r"""|\\x[0-9a-fA-F]{2}|\\[0-7]{3}"""
         r"""|[^"'\\])+)\1(?=\s*[:=])""",
         _fold_escaped_key, text)
     # Fullwidth letters are the same key: a key written
@@ -1080,11 +1152,7 @@ def redact(text: str) -> str:
             chr(ord(char) - 0xFEE0)
             if 0xFF01 <= ord(char) <= 0xFF5E else char
             for char in token)
-        if re.search(
-                r"(?i)password|passwd|passphrase|passcode|"
-                r"secret|token|api[_-]?key|access[_-]?key|"
-                r"private[_-]?key|credential|auth|session|"
-                r"cookie|otp|pin|cvv", folded):
+        if _names_secret(folded):
             return folded
         return token
 
@@ -1105,33 +1173,48 @@ def redact(text: str) -> str:
 
     def _fold_encoded_key(match):
         token = match.group(0)
-        decoded = _unquote(_html.unescape(token))
-        # An unquoted escaped key is the same key:
+        # Twice-encoded is the same key to a reader that
+        # decodes twice, as nested URLs and log lines do:
+        # "pass%2577ord=" and "pass&#38;#119;ord=" leaked
+        # whole beside their single-encoded twins. An
+        # unquoted escaped key is the same key again:
         # "pass\u0077ord=" and "\x70assword=" hid the name
-        # from every pattern while any JSON/Python reader
-        # decoded it, beside the quoted form folded above.
-        decoded = re.sub(
-            r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})",
-            lambda m: chr(int(m.group(1) or m.group(2), 16)),
-            decoded)
-        if re.search(
-                r"(?i)password|passwd|passphrase|passcode|"
-                r"secret|token|api[_-]?key|access[_-]?key|"
-                r"private[_-]?key|credential|auth|session|"
-                r"cookie|otp|pin|cvv", decoded):
+        # while any JSON/Python reader decoded it.
+        import unicodedata as _unicodedata
+
+        decoded = token
+        for _ in range(2):
+            decoded = _unicodedata.normalize(
+                "NFKC", _decode_escapes(
+                    _unquote(_html.unescape(decoded))))
+        if _names_secret(decoded):
             return decoded
         return token
 
     # The separator can be encoded too, and then the key
     # fold above never fires because its lookahead wants a
     # literal : or =: "pass&#119;ord&#61;..." leaked whole
-    # beside "pass&#119;ord=...".
+    # beside "pass&#119;ord=...". The twice-encoded forms
+    # ("password%253D...", "password&#38;#61;...",
+    # "password%26%2361%3B..."), a numeric entity with no
+    # semicolon ("password&#61hunter", which an HTML
+    # parser still reads as "="), and the \U/\u{}/octal
+    # escapes leaked beside the single-encoded forms.
     _encoded_sep = (
-        r"(?:%3[da]|&#0*(?:61|58);|&#x0*3[da];|"
-        r"&(?:equals|colon);|\\u003[da]|\\x3[da]|"
-        r"\uff1d|\uff1a)")
+        r"(?:%25(?:25)*3[da]|%3[da]"
+        r"|(?:&#38;|&amp;|%26)"
+        r"(?:#0*(?:61|58);|#x0*3[da];|equals;|colon;)"
+        r"|%26%230*(?:61|58)%3b|%26%23x0*3[da]%3b"
+        r"|&#0*(?:61|58);|&#x0*3[da];"
+        r"|&#0*(?:61|58)(?![0-9;])"
+        r"|&#x0*3[da](?![0-9a-f;])"
+        r"|&(?:equals|colon);"
+        r"|\\u\{0*3[da]\}|\\U0000003[da]"
+        r"|\\u003[da]|\\x3[da]|\\0(?:75|72)"
+        r"|\uff1d|\uff1a)")
     text = re.sub(
-        r"[A-Za-z0-9_&;#%\\-]+(?=\s*(?:[:=]|"
+        r"[\w&;#%\\{}\u2460-\u24FF\u2070-\u209C"
+        r"\u1D2C-\u1D6A-]+(?=\s*(?:[:=]|"
         + _encoded_sep + r"))",
         _fold_encoded_key, text, flags=re.I)
     # An entity/escape separator is the same assignment:
@@ -1180,6 +1263,8 @@ def redact(text: str) -> str:
     out = _redact_password_inputs(text)
     out = _BRACKET_SECRET.sub(r"\1[redacted]", out)
     out = _DIGEST_RESPONSE.sub(r"\1[redacted]", out)
+    out = _FAT_ARROW_SECRET.sub(r"\1[redacted]", out)
+    out = _QUOTED_KEY_VALUE.sub(r"\1[redacted]", out)
     out = _QUOTED_SECRET.sub(r"\1[redacted]\2", out)
     out = _ESCAPED_QUOTED_SECRET.sub(r"\1[redacted]\2", out)
     out = _TWO_ARG_SECRET.sub(r"\1\3[redacted]\3", out)
