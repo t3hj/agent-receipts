@@ -35,7 +35,8 @@ _SECRET_PATTERNS = [
                # passphrase/passcode/totp and recovery codes
                # are the same credential under another name:
                # every one leaked verbatim, quoted or not.
-               r"passphrase|passcode|totp|recovery[_-]?code|"
+               r"passphrase|passcode|totp|recovery[_-]?(?:code|key)|"
+               r"backup[_-]?key|"
                # A bare SAMLResponse= paste is a signed
                # assertion; only the URL-query spelling was
                # read, so the form field leaked whole.
@@ -86,7 +87,7 @@ _SECRET_PATTERNS = [
     # The npmrc legacy _auth= is the same basic-auth
     # credential as auth=; the leading underscore hid it
     # from the word boundary.
-    re.compile(r"(?i)(?:\b|(?<=_))(?:auth|credentials?|signing[_-]?key|"
+    re.compile(r"(?i)(?:\b|(?<=_))(?:auth|cred|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|"
                r"encryption[_-]?key|decryption[_-]?key|"
                r"master[_-]?key|otp|session[_-]?key|cookie|"
                # Azure AccountKey/SharedAccessSignature, a
@@ -486,7 +487,7 @@ _QUOTED_SECRET = re.compile(
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
     # {"auth": ...}, {"session": ...} and {"passphrase": ...}
     # leaked while their unquoted forms redacted.
-    r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|"""
     r"""verification[_-]?code|auth[_-]?code|"""
     r"""set-cookie|passphrase|passcode|totp|"""
@@ -502,7 +503,7 @@ _QUOTED_SECRET = re.compile(
 _ESCAPED_QUOTED_SECRET = re.compile(
     r"""(?i)(\\["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
-    r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]*\\["']\s*(?:=>|[:=])\s*\\["'])"""
     r"""(?:\\\\.|[^"'\\])*(\\["'])""")
@@ -542,7 +543,7 @@ _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}")
 _NUMERIC_SECRET = re.compile(
     r"""(?i)(["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
-    r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"""
     r"""auth[_-]?code|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]*["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
@@ -553,7 +554,7 @@ _XML_SECRET = re.compile(
     r"(?i)(<([A-Za-z0-9_-]+:)?([A-Za-z0-9_-]*"
     r"(?:api[_-]?key|access[_-]?key|"
     r"private[_-]?key|secret|token|password|passwd|pwd|"
-    r"credentials?|signing[_-]?key|otp|auth|session|cookie|"
+    r"credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"
     r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
     r"auth[_-]?code|passphrase|passcode|totp|assertion|"
     r"seed[_-]?phrase|recovery[_-]?phrase|mnemonic|"
@@ -566,7 +567,7 @@ _XML_SECRET = re.compile(
 _XML_VALUE_SECRET = re.compile(
     r"""(?i)(<(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_-]*"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
-    r"""token|password|passwd|pwd|credentials?|signing[_-]?key|"""
+    r"""token|password|passwd|pwd|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|"""
     r"""otp|auth|session|cookie|pin|cvv2?|cvc|passphrase|"""
     r"""passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)[A-Za-z0-9_-]*\s[^>]*?\bvalue\s*=\s*)"""
     r"""(?:"[^"]*"|'[^']*')""")
@@ -652,6 +653,9 @@ _CLI_SECRET = re.compile(
     r"|(\b[A-Za-z0-9_]*_(?:secret|token|password|passwd|"
     r"api_key)[A-Za-z0-9_]*\s*(?:[:=]\s*)?)(?![-])\S+"
     r"|(\blogin\s+\S+\s+password\s+)\S+"
+    # "login credentials admin hunter2" carries the pair
+    # with no password label for the shape above.
+    r"|(\blogin credentials?\s+\S+\s+)\S+"
     # A passphrase sentence is several words: taking one
     # word left "horse battery" of "correct horse battery".
     # pwd/passwd are the same sentence, and "the password
@@ -696,6 +700,8 @@ _CLI_SECRET = re.compile(
     # leaked beside "wifi key: ..."/"session cookie X"
     # (the space form read "is" as the value).
     r"network key|shared key|encryption key|security key|"
+    r"recovery key|backup key|master key|decryption key|"
+    r"security answer|maiden name|"
     r"session cookie)"
     r"\s*(?:is\s+|[:=]\s*))\S+"
     # Plural backup/recovery codes are a list, not one
@@ -737,7 +743,20 @@ _CLI_SECRET = re.compile(
     # beside "api key X"; their key=value twins redacted.
     r"wallet[_ -]?seed|seed[_ -]?phrase|network[_ -]?key|"
     r"ssh[_ -]?key|deploy[_ -]?key|licen[cs]e[_ -]?key|"
-    r"activation[_ -]?key|product[_ -]?key)"
+    r"activation[_ -]?key|product[_ -]?key|"
+    # "recovery key ABCD-EFGH", "master key ...",
+    # "db pass hunter2", "credentials hunter2" and
+    # "security answer Fluffy" leaked beside their
+    # key=value twins; the credential-look gate below
+    # keeps "master key insight" and "credentials
+    # handling" prose.
+    r"recovery[_ -]?key|backup[_ -]?key|master[_ -]?key|"
+    r"decryption[_ -]?key|signing[_ -]?key|"
+    r"(?:db|admin|database|root|user)[_ -]?pass|"
+    r"cred(?:entials?)?|security[_ -]?answer|"
+    r"(?:mother(?:'s)?[_ -]?)?maiden[_ -]?name|"
+    r"saml[_ -]?response|kerberos[_ -]?ticket|assertion|"
+    r"answer to (?:the )?security question)"
     r"(?:\s+|\s*[:=]\s*))"
     # "update-password --current-password hunter2": the
     # label ate the flag as its ten-plus-character value

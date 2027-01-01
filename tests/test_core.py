@@ -2357,5 +2357,40 @@ class TestOversizeAndBackslashShapes(unittest.TestCase):
             self.assertTrue(ok, problems)
 
 
+
+class TestKeyLabelSpaceForms(unittest.TestCase):
+    def test_key_and_pass_labels_redact(self):
+        # The key=value twins redacted; the space-separated
+        # note form leaked whole.
+        for text, secret in (
+                ("recovery key ABCD-EFGH-IJKL-MNOP", "ABCD-EFGH"),
+                ("backup key ABCD-EFGH-IJKL-MNOP", "ABCD-EFGH"),
+                ("master key ABCD-EFGH-IJKL-MNOP", "ABCD-EFGH"),
+                ("decryption key hunter2secret", "hunter2secret"),
+                ("signing key hunter2secret", "hunter2secret"),
+                ("recovery_key=hunter2secret", "hunter2secret"),
+                ("backup_key=hunter2secret", "hunter2secret"),
+                ("db pass hunter2secret", "hunter2secret"),
+                ("admin pass hunter2secret", "hunter2secret"),
+                ("cred=hunter2secret", "hunter2secret"),
+                ("credentials hunter2secret", "hunter2secret"),
+                ("login credentials admin hunter2secret",
+                 "hunter2secret"),
+                ("security answer FluffyTheCat", "FluffyTheCat"),
+                ("mother maiden name Smithsonian", "Smithsonian"),
+                ("answer to security question FluffyTheCat",
+                 "FluffyTheCat"),
+                ("kerberos ticket abcdef1234567890token",
+                 "abcdef1234567890")):
+            self.assertNotIn(secret, redact(text), text)
+
+    def test_key_label_prose_stays(self):
+        for text in ("master key insight for the design",
+                     "recovery key rotation is scheduled",
+                     "credentials handling guidance",
+                     "security answer handling notes",
+                     "signing key rotation"):
+            self.assertEqual(redact(text), text, text)
+
 if __name__ == "__main__":
     unittest.main()
