@@ -375,7 +375,11 @@ _CLI_SECRET = re.compile(
     r"secret[_ -]?key|session[_ -]?cookie|"
     r"private[_ -]?seed|wpa[_ -]?key|"
     r"pre[- ]shared[_ -]?key|shared[_ -]?key|"
-    r"encryption[_ -]?key|client[_ -]?secret)\s*(?:[:=]\s*)?)"
+    # A separator is required: with it optional, the
+    # "secret" inside SG.SECRETVAL... ate the rest of a
+    # SendGrid token before its own pattern could read it.
+    r"encryption[_ -]?key|client[_ -]?secret)"
+    r"(?:\s+|\s*[:=]\s*))"
     r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
     r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
     # Redis AUTH, one or two arguments, and PowerShell's
