@@ -242,7 +242,20 @@ _SECRET_PATTERNS = [
     re.compile(r"\b(?:GOCSPX-|gsk_|xai-|sbp_|sq0atp-|"
                r"sq0csp-|xkeysib-|pplx-)[A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\b(?:re_|r8_)[A-Za-z0-9]{20,}\b"),
-    re.compile(r"\bAGE-SECRET-KEY-1[0-9A-Z]{50,}\b"),
+    # Bech32 secret keys are bare credentials too: a
+    # lowercase age identity, an age plugin identity
+    # (AGE-PLUGIN-YUBIKEY-1...) and a Nostr nsec /
+    # encrypted ncryptsec leaked whole beside the
+    # uppercase age form. The public twins (age1...
+    # recipient, npub1...) are meant to be shared and
+    # stay readable.
+    re.compile(r"(?i)\bAGE-SECRET-KEY-1[0-9A-Z]{50,}\b"),
+    re.compile(r"(?i)\bAGE-PLUGIN-[A-Z0-9]+-1"
+               r"[0-9A-Z]{40,}\b"),
+    re.compile(r"(?i)\bnsec1"
+               r"[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}\b"),
+    re.compile(r"(?i)\bncryptsec1"
+               r"[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{50,}\b"),
     re.compile(r"\bhv[sb]\.[A-Za-z0-9_-]{10,}\b"),
     re.compile(r"\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}\b"),
     re.compile(r"\$argon2(?:id|i|d)\$[^\s]+"),
