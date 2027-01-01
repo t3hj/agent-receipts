@@ -22,9 +22,15 @@ LEDGER_FILE = "receipts.jsonl"
 GENESIS = "0" * 64
 
 _SECRET_PATTERNS = [
+    # The compound-key patterns below open with a token-start
+    # lookbehind: unanchored, "[A-Za-z0-9_-]*password..." retried
+    # at every offset of a long token and a 4,000-character
+    # base64 blob in a title took seconds to redact (and to
+    # re-redact on every verify). A match that starts mid-token
+    # is also found from the token start, so nothing is lost.
     # key=value / key: value where the key names a secret, including
     # compound keys such as aws_secret_access_key or client_secret.
-    re.compile(r"(?i)[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
+    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"
                r"private[_-]?key|secret|token|password|passwd|pwd|"
                # passphrase/passcode/totp and recovery codes
                # are the same credential under another name:
@@ -43,7 +49,7 @@ _SECRET_PATTERNS = [
     # db_pass=, bind_pw=, user_pw=: the short suffix forms
     # every config file uses, past a pattern that only knew
     # the long names.
-    re.compile(r"(?i)[A-Za-z0-9_-]*[_-](?:pass|pw)\s*[:=]\s*\S+"),
+    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*[_-](?:pass|pw)\s*[:=]\s*\S+"),
     # CamelCase key names leaked beside their snake_case
     # twins: primaryKey=, instrumentationKey= (Azure's
     # spelling) and adminPass= carried the same credential
@@ -139,7 +145,7 @@ _SECRET_PATTERNS = [
                r"one[_-]?time[_-]?(?:code|password)|"
                r"auth[_-]?code|2fa[_-]?code|mfa[_-]?code|"
                r"login[_-]?code)\s*[:=]\s*\S+"),
-    re.compile(r"(?i)[A-Za-z0-9_-]*[_-](?:pin|cvv|cvc)"
+    re.compile(r"(?i)(?<![A-Za-z0-9_-])[A-Za-z0-9_-]*[_-](?:pin|cvv|cvc)"
                r"\s*[:=]\s*\S+"),
     # Webhook URLs are credentials in path form: anyone holding
     # the URL can post as the integration.
@@ -369,7 +375,8 @@ _KEY_VALUE_PATTERNS = frozenset(
 # a token (https://TOKEN@host); the colon form only caught
 # user:password. A bare username in a URL is not worth
 # keeping against that.
-_URL_CREDENTIALS = re.compile(r"([a-z][a-z0-9+.-]*://)[^/@\s]+@", re.I)
+_URL_CREDENTIALS = re.compile(
+    r"(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]*://)[^/@\s]+@", re.I)
 # Sensitive query parameters, including the short-lived code in a
 # sign-in callback URL. Fragment parameters count too: an OAuth
 # implicit-flow callback carries #access_token=... after the
@@ -569,7 +576,7 @@ _PASSPHRASE = re.compile(
     r"(?i)\b((?:password|passwd|passphrase|pass phrase|pwd)"
     r"[\"']?\s*:\s*)[^\r\n]+")
 _QUOTED_VALUE = re.compile(
-    r"""(?i)([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""(?i)((?<![A-Za-z0-9_-])[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
     r"""passphrase|passcode|auth|session|cookie|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]*\s*(?:=>|[:=])\s*)(["'])[^"']*\2""")
@@ -1332,7 +1339,7 @@ _QUOTED_KEY_VALUE = re.compile(
 # standing after it. Quoted keys/values ride the same
 # pattern; passwordless/secretary/status stay prose.
 _FAT_ARROW_SECRET = re.compile(
-    r"""(?i)((?:["'`]?)(?:[A-Za-z0-9_-]*"""
+    r"""(?i)((?<![A-Za-z0-9_-])(?:["'`]?)(?:[A-Za-z0-9_-]*"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|"""
     r"""password(?!less)|passwd|passphrase|passcode|"""
     r"""secret(?!ary|ariat)|"""
@@ -1450,7 +1457,7 @@ def redact(text: str) -> str:
         return token
 
     text = re.sub(
-        r"[^\W\d_]"
+        r"(?<![\w\u0300-\u036F-])[^\W\d_]"
         r"[\w\u0300-\u036F\u200C\u200D\uFE00-\uFE0F"
         r"\u061C\u180B-\u180D\u17B4\u17B5\u115F\u1160"
         r"\u3164\uFFA0-]*"
@@ -1564,7 +1571,7 @@ def redact(text: str) -> str:
         r"|\\u003[da]|\\x3[da]|\\0(?:75|72)"
         r"|\uff1d|\uff1a)")
     text = re.sub(
-        r"[\w&;#%\\{}\u2460-\u24FF\u2070-\u209C"
+        r"(?<![\w&;#%\\{}-])[\w&;#%\\{}\u2460-\u24FF\u2070-\u209C"
         r"\u1D2C-\u1D6A-]+(?=\s*(?:[:=]|"
         + _encoded_sep + r"))",
         _fold_encoded_key, text, flags=re.I)
@@ -1578,7 +1585,7 @@ def redact(text: str) -> str:
     # substrings, "author%3Dtehj" folded to "author=tehj"
     # and encoded prose changed under the reader.
     text = re.sub(
-        r"(?i)((?:[A-Za-z0-9_-]*"
+        r"(?i)((?<![A-Za-z0-9_-])(?:[A-Za-z0-9_-]*"
         r"(?:password(?!less)|passwd|passphrase|passcode|"
         r"secret(?!ary|ariat)|"
         r"token(?!ism|ised|ized|ising|izing)|"
