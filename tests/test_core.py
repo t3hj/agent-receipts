@@ -1759,6 +1759,23 @@ class TestCliFlagAndBareCodeForms(unittest.TestCase):
                      "the code review is done"):
             self.assertEqual(redact(text), text)
 
+    def test_invisible_claims_and_commands_are_refused(self):
+        # Invisible-only claims, unverified items and test
+        # commands passed the strip check, redacted to blank
+        # and were written as a receipt verify() rejected.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for kwargs in ({"claims": ["\u200b\u200b"]},
+                           {"unverified": ["\ufeff"]},
+                           {"tests": [{"command": "\u2060",
+                                       "exit_code": 0}]}):
+                with self.assertRaises(ValueError):
+                    record(root, title="t", **kwargs)
+            record(root, title="t", claims=["real claim"],
+                   tests=[{"command": "pytest -q",
+                           "exit_code": 0}])
+            self.assertTrue(verify(root)[0])
+
 
 if __name__ == "__main__":
     unittest.main()
