@@ -30,7 +30,10 @@ _SECRET_PATTERNS = [
                # are the same credential under another name:
                # every one leaked verbatim, quoted or not.
                r"passphrase|passcode|totp|recovery[_-]?code|"
-               r"backup[_-]?code|assertion)"
+               # A bare SAMLResponse= paste is a signed
+               # assertion; only the URL-query spelling was
+               # read, so the form field leaked whole.
+               r"backup[_-]?code|assertion|saml[_-]?response)"
                # "secretary:", "tokenism:" and
                # "passwordless:" are prose words that
                # contain a keyword, not key names.
@@ -540,8 +543,11 @@ _CLI_SECRET = re.compile(
     # word left "horse battery" of "correct horse battery".
     # pwd/passwd are the same sentence, and "the password
     # for the database is ..." names its owner first.
+    # "my password is: hunter2" leaked beside "the
+    # password is hunter2": the colon after "is" broke
+    # the sentence shape.
     r"|(\b(?:password|passphrase|pass phrase|pwd|passwd)"
-    r"\s+(?:is|was)\s+)[^\r\n]+"
+    r"\s+(?:is|was)\s*:?\s+)[^\r\n]+"
     r"|(\b(?:password|passphrase)\s+(?:for|to)\s+"
     r"[^=\r\n]{1,60}?\s+is\s+)[^\r\n]+"
     r"|(\b(?:pin|otp|cvv2?|cvc|passcode|"
@@ -563,7 +569,7 @@ _CLI_SECRET = re.compile(
     # only the password spelling of the sentence was read.
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
-    r"client[_ -]?secret)\s+is\s+)[^\r\n]+"
+    r"client[_ -]?secret)\s+is\s*:?\s+)[^\r\n]+"
     # The spaced key with a colon: "access key: ..." had
     # neither the key=value shape nor the sentence form.
     r"|(\b(?:api key|access key|private key|signing key|"
