@@ -2280,5 +2280,82 @@ class TestWindowsSqlAndLedgerForms(unittest.TestCase):
             self.assertFalse(ok)
 
 
+class TestOversizeAndBackslashShapes(unittest.TestCase):
+    def _tampered_ok(self, mutate):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record(root, title="First")
+            receipts = read_receipts(root)
+            mutate(receipts[0])
+            receipts[0]["hash"] = receipt_hash(receipts[0])
+            ledger_path(root).write_text(
+                json.dumps(receipts[0]) + "\n")
+            ok, _ = verify(root)
+            return ok
+
+    def test_backslash_escapes_fail_verification(self):
+        # The forward-slash escape was refused; the Windows
+        # spellings of the same path verified clean.
+        for changed in (["..\\..\\etc\\passwd"],
+                        ["\\\\server\\share\\x"],
+                        ["C:secret.txt"],
+                        ["b.py", "a.py"]):
+            self.assertFalse(self._tampered_ok(
+                lambda r, c=changed:
+                r["git"].__setitem__("changed_files", c)),
+                changed)
+        # A backslash inside a plain filename is git's to
+        # report and still verifies.
+        self.assertTrue(self._tampered_ok(
+            lambda r: r["git"].__setitem__(
+                "changed_files", ["a\\b.py"])))
+
+    def test_oversize_fields_fail_verification(self):
+        # Verify re-redacts every field; a 5MB title hung
+        # it for over a minute.
+        self.assertFalse(self._tampered_ok(
+            lambda r: r.__setitem__("title", "A" * 5000)))
+        self.assertFalse(self._tampered_ok(
+            lambda r: r.__setitem__("claims", ["c"] * 51)))
+        self.assertFalse(self._tampered_ok(
+            lambda r: r.__setitem__("tests", [
+                {"command": "x", "exit_code": 10 ** 30}])))
+        self.assertTrue(self._tampered_ok(
+            lambda r: r.__setitem__("tests", [
+                {"command": "x", "exit_code": -9}])))
+
+    def test_record_refuses_oversize_before_redacting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                record(Path(tmp), title="A" * 5000)
+            with self.assertRaises(ValueError):
+                record(Path(tmp), title="ok",
+                       claims=["c"] * 51)
+
+    def test_secret_named_files_redact_to_one_entry(self):
+        # Two files named after their secrets redacted to
+        # the same changed_files entry and record() wrote
+        # a receipt its own verify() rejected.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root)
+            subprocess.run(["git", "config", "user.email",
+                            "a@b.c"], cwd=root)
+            subprocess.run(["git", "config", "user.name",
+                            "A"], cwd=root)
+            (root / "a.txt").write_text("x")
+            subprocess.run(["git", "add", "."], cwd=root)
+            subprocess.run(["git", "commit", "-qm", "init"],
+                           cwd=root)
+            (root / "password=hunter2one.txt").write_text("x")
+            (root / "password=hunter2two.txt").write_text("x")
+            receipt = record(root, title="First")
+            self.assertEqual(
+                receipt["git"]["changed_files"],
+                ["password=[redacted]"])
+            ok, problems = verify(root)
+            self.assertTrue(ok, problems)
+
+
 if __name__ == "__main__":
     unittest.main()
