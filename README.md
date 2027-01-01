@@ -18,7 +18,7 @@ hash-chained local ledger you can commit alongside your code.
 Deterministic. Local-first. No model calls, no cloud account, no
 telemetry, nothing uploaded.
 
-Status: early. The package is version 0.1.0 (alpha) and is not on
+Status: early. The package is version 0.1.1 (alpha) and is not on
 PyPI; the GitHub Action is published under the moving `v1` major tag.
 Expect the receipt format to stay readable, but pin a version (below)
 if you need a build that cannot change under you.
@@ -26,7 +26,7 @@ if you need a build that cannot change under you.
 ## Install
 
 ```bash
-pip install "git+https://github.com/t3hj/agent-receipts.git@v0.1.0"
+pip install "git+https://github.com/t3hj/agent-receipts.git@v0.1.1"
 ```
 
 Or clone and run it in place — Python 3.10+, standard library only,
