@@ -143,6 +143,7 @@ _SECRET_PATTERNS = [
     # verification_code=, 2fa_code= and auth_code= all
     # leaked verbatim. Whole keys (and _pin/_cvv suffixes)
     # only, so spinning= and pin-the-version stay prose.
+    re.compile(r"(?i)\bpw\s*[:=]\s*\S+"),
     re.compile(r"(?i)\b(?:pin|cvv2?|cvc|card[_-]?pin|"
                r"security[_-]?code|verification[_-]?code|"
                r"one[_-]?time[_-]?(?:code|password)|"
@@ -659,7 +660,12 @@ _CLI_SECRET = re.compile(
     # "login: admin/hunter2secret" and the spaced slash
     # carry the pair the same way; the credential-look
     # gate keeps "login: admin / dashboard" prose.
-    r"|(\blogin\s*[:=]\s*[^\s/]+\s*/\s*)"
+    r"|(\blogin\s*(?:[:=]|\s-\s)\s*[^\s/]+\s*/\s*)"
+    r"(?=[^\s]*\d|[^\s]{10,})\S+"
+    # "credentials - admin hunter2" carries the pair
+    # behind a dash; the gate keeps "credentials -
+    # handling guide" prose.
+    r"|(\bcredentials?\s*(?:[:=]|\s-\s)\s*\S+\s+)"
     r"(?=[^\s]*\d|[^\s]{10,})\S+"
     # A passphrase sentence is several words: taking one
     # word left "horse battery" of "correct horse battery".
@@ -669,7 +675,8 @@ _CLI_SECRET = re.compile(
     # password is hunter2": the colon after "is" broke
     # the sentence shape.
     r"|(\b(?:password|passphrase|pass phrase|pwd|passwd)"
-    r"\s+(?:is|was)\s*:?\s+)[^\r\n]+"
+    r"\s+(?:is|was|set to|changed to|reset to)"
+    r"\s*:?\s+)[^\r\n]+"
     r"|(\b(?:password|passphrase)\s+(?:for|to)\s+"
     r"[^=\r\n]{1,60}?\s+is\s+)[^\r\n]+"
     r"|(\b(?:pin|otp|cvv2?|cvc|passcode|"
@@ -691,7 +698,8 @@ _CLI_SECRET = re.compile(
     # only the password spelling of the sentence was read.
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
-    r"client[_ -]?secret)\s+is\s*:?\s+)[^\r\n]+"
+    r"client[_ -]?secret)\s+"
+    r"(?:is|set to|changed to|reset to)\s*:?\s+)[^\r\n]+"
     # The spaced key with a colon: "access key: ..." had
     # neither the key=value shape nor the sentence form.
     r"|(\b(?:api key|access key|private key|signing key|"
@@ -727,7 +735,7 @@ _CLI_SECRET = re.compile(
     # like a credential (a digit, mixed case or ten-plus
     # characters) so "password reset", "token counter"
     # and "secret santa" stay prose.
-    r"|(\b(?:password|passwd|passphrase|pwd|token|secret|"
+    r"|(\b(?:password|passwd|passphrase|pwd|pw|token|secret|"
     # "privkey 0x..." is the label every wallet tool uses;
     # only the spelled-out private key form was read.
     r"api[_ -]?key|access[_ -]?key|private[_ -]?key|privkey|"
@@ -762,7 +770,13 @@ _CLI_SECRET = re.compile(
     r"(?:mother(?:'s)?[_ -]?)?maiden[_ -]?name|"
     r"saml[_ -]?response|kerberos[_ -]?ticket|assertion|"
     r"answer to (?:the )?security question)"
-    r"(?:\s+|\s*[:=]\s*))"
+    # A dash, semicolon, pipe, comma or slash between
+    # label and value is the same note paste:
+    # "password - hunter2", "secret; hunter2" and
+    # "api key | hunter2" leaked whole beside the
+    # space and colon forms. The credential gate below
+    # keeps "password - reset flow" prose.
+    r"(?:\s+|\s*[:=]\s*|\s*[-;|,]\s+|\s*/\s*))"
     # "update-password --current-password hunter2": the
     # label ate the flag as its ten-plus-character value
     # and stranded the password. A value starting with
@@ -1537,8 +1551,12 @@ def redact(text: str) -> str:
     # A markdown-emphasised label is the same label:
     # "**password**: hunter2", "*api key*: ..." and
     # "**token** = ..." leaked beside the plain forms.
+    # Strikethrough and highlight are emphasis too:
+    # "~~password~~: hunter2" leaked, and
+    # "==password== hunter2" redacted an "=" as the
+    # value and left the password standing after it.
     text = re.sub(
-        r"(?i)(\*{1,2}|_{1,2})"
+        r"(?i)(\*{1,2}|_{1,2}|~~|==)"
         r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
@@ -1553,7 +1571,7 @@ def redact(text: str) -> str:
     # a credential, so "**password** reset flow" and
     # "`token` expiry" stay prose.
     text = re.sub(
-        r"(?i)(\*{1,2}|_{1,2}|`)"
+        r"(?i)(\*{1,2}|_{1,2}|~~|==|`)"
         r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
@@ -1785,6 +1803,32 @@ def redact(text: str) -> str:
         r"(?i)(\b[A-Za-z0-9_-]*(?:secret|private|seed|mnemonic)"
         r"[A-Za-z0-9_-]*\s*[:=]\s*)\[[0-9,\s]+\]",
         r"\1[redacted]", text)
+    # A markdown link puts the value where the URL goes:
+    # "[password](hunter2secret)" and the reference and
+    # image spellings leaked whole. A real link target
+    # (a URL, a path, an anchor, a file) stays; only a
+    # credential-shaped bare value is taken.
+    def _link_secret(match):
+        value = match.group(3)
+        if "/" in value or "://" in value or \
+                value.startswith(("#", ".")) or \
+                re.search(r"\.(?:md|html?|png|jpe?g|gif|"
+                          r"svg|txt|pdf)$", value, re.I):
+            return match.group(0)
+        return (match.group(1) + match.group(2)
+                + "[redacted]" + match.group(4))
+
+    text = re.sub(
+        r"(?i)(!?\[(?:[A-Za-z0-9_ -]*"
+        r"(?:password|passwd|passphrase|passcode|"
+        r"api[_ -]?key|access[_ -]?key|private[_ -]?key|"
+        r"secret|token|credentials?))\])"
+        r"(\(|\[)"
+        r"((?=[^\s)\]]*\d|[^\s)\]]{10,}|"
+        r"(?-i:[^\s)\]]*[A-Z][^\s)\]]*[a-z]|"
+        r"[^\s)\]]*[a-z][^\s)\]]*[A-Z]))[^\s)\]]+)"
+        r"(\)|\])",
+        _link_secret, text)
     out = _redact_password_inputs(text)
     out = _BRACKET_SECRET.sub(r"\1[redacted]", out)
     out = _DIGEST_RESPONSE.sub(r"\1[redacted]", out)
