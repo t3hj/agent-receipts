@@ -1852,5 +1852,38 @@ class TestCliFlagAndBareCodeForms(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+    def test_database_clients_sudo_and_passwordless_prose(self):
+        for text, secret in (
+                ("mysqldump -phunter2 db", "hunter2"),
+                ("mysqladmin -phunter2 ping", "hunter2"),
+                ("SSHPASS=hunter2 sshpass -e ssh host",
+                 "hunter2"),
+                ("redis-cli -a hunter2 ping", "hunter2"),
+                ("redis-cli --pass hunter2 ping", "hunter2"),
+                ("mongo -p hunter2", "hunter2"),
+                ("mosquitto_pub -P hunter2 -t topic", "hunter2"),
+                ("lftp -u user,hunter2 host", "hunter2"),
+                ("rabbitmqctl add_user admin hunter2",
+                 "hunter2"),
+                ("etcdctl user add admin:hunter2", "hunter2"),
+                ("echo hunter2 | sudo -S ls", "hunter2"),
+                ("sudo -S <<< hunter2 ls", "hunter2")):
+            self.assertNotIn(secret, redact(text), text)
+        for text in (
+                # "-p db" is a prompt plus a database name.
+                "mysqldump -u root -p mydb",
+                "echo hello | sudo ls",
+                # The unquoted prose guard, in every quoted
+                # and XML twin that lacked it.
+                '{"passwordless": "true"}',
+                '{"secretary": "Jo"}',
+                '{"tokenism": "true"}',
+                '{"passwordless": 1}',
+                "<passwordless>true</passwordless>",
+                'SetEnvironmentVariable("PASSWORDLESS", "true")',
+                "--passwordless=true"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
