@@ -2444,5 +2444,27 @@ class TestBlankActor(unittest.TestCase):
             ok, _ = verify(root)
             self.assertFalse(ok)
 
+class TestSplitPassLabels(unittest.TestCase):
+    def test_split_and_emphasised_labels_redact(self):
+        # pass_word=/pass-word:/pass word = and the
+        # markdown-emphasised label leaked whole beside
+        # the plain password= form.
+        secret = "Sup3rSecret99"
+        for text in (
+                "pass_word=" + secret,
+                "pass-word: " + secret,
+                "pass word = " + secret,
+                "pass_phrase=" + secret,
+                "pass_code: " + secret,
+                '"pass_word": "' + secret + '"',
+                "<pass_word>" + secret + "</pass_word>",
+                "--pass-word " + secret,
+                "**password**: " + secret,
+                "*api key*: " + secret):
+            self.assertNotIn(secret, redact(text), text)
+        self.assertEqual(redact("pass the word around"),
+                         "pass the word around")
+
+
 if __name__ == "__main__":
     unittest.main()
