@@ -802,6 +802,53 @@ class TestEncodedSecrets(unittest.TestCase):
                       "status&#61;200"):
             self.assertEqual(redact(prose), prose)
 
+    def test_double_encoded_and_escape_separators_redact(self):
+        # Twice-encoded separators and keys, a numeric
+        # entity with no semicolon, and the \U/\u{}/octal
+        # escapes leaked beside the single-encoded forms;
+        # a quoted key with an unquoted value and a fat
+        # arrow left the secret standing the same way.
+        for text in ("password%253Dhunter2secret",
+                     "password&#38;#61;hunter2secret",
+                     "password&amp;#61;hunter2secret",
+                     "password%26%2361%3Bhunter2secret",
+                     "password&#61hunter2secret",
+                     "password&#x3dhunter2secret",
+                     "password\\U0000003dhunter2secret",
+                     "password\\u{3d}hunter2secret",
+                     "password\\075hunter2secret",
+                     "pass%2577ord=hunter2secret",
+                     "pass&#38;#119;ord=hunter2secret",
+                     '"password"=hunter2secret',
+                     "'api_key': hunter2secret",
+                     "`password`=hunter2secret",
+                     "&quot;password&quot;&#61;hunter2secret",
+                     "password => hunter2secret",
+                     "api_key => hunter2secret"):
+            self.assertNotIn("hunter2secret", redact(text),
+                             text)
+        for prose in ('"author"=tehj', "status => 200",
+                      "passwordless => true",
+                      "secretary => tehj"):
+            self.assertEqual(redact(prose), prose)
+
+    def test_compatibility_letter_keys_redact(self):
+        # Mathematical/monospace/circled/super-subscript
+        # spellings and invisible format characters inside
+        # the key leaked beside the fullwidth form; the
+        # same spelling of "author" stays as written.
+        for text in ("𝐩𝐚𝐬𝐬𝐰𝐨𝐫𝐝=hunter2secret",
+                     "𝚙𝚊𝚜𝚜𝚠𝚘𝚛𝚍=hunter2secret",
+                     "ⓟⓐⓢⓢⓦⓞⓡⓓ=hunter2secret",
+                     "ᵖᵃˢˢʷᵒʳᵈ=hunter2secret",
+                     "pass\ufe0fword=hunter2secret",
+                     "pass\u061cword=hunter2secret",
+                     "pass\u180bword=hunter2secret"):
+            self.assertNotIn("hunter2secret", redact(text),
+                             text)
+        self.assertEqual(redact("𝐚𝐮𝐭𝐡𝐨𝐫=tehj"),
+                         "𝐚𝐮𝐭𝐡𝐨𝐫=tehj")
+
 
 class TestSummaryStructure(unittest.TestCase):
     def test_summary_cannot_forge_a_heading_or_list(self):
