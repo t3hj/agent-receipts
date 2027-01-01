@@ -87,7 +87,7 @@ _SECRET_PATTERNS = [
     # The npmrc legacy _auth= is the same basic-auth
     # credential as auth=; the leading underscore hid it
     # from the word boundary.
-    re.compile(r"(?i)(?:\b|(?<=_))(?:auth|cred|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|"
+    re.compile(r"(?i)(?:\b|(?<=_))(?:auth|cred|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|"
                r"encryption[_-]?key|decryption[_-]?key|"
                r"master[_-]?key|otp|session[_-]?key|cookie|"
                # Azure AccountKey/SharedAccessSignature, a
@@ -138,7 +138,19 @@ _SECRET_PATTERNS = [
                # redacted ssh_key=; public_key, sort_key
                # and cache_key stay prose.
                r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate)"
-               r"[_-]?key)"
+               r"[_-]?key|"
+               # The key that unlocks the store under its
+               # own name: vault_key=, kms_key=, root_key=,
+               # jwt_key=, webhook_key=, cookie_key=,
+               # keystore_key=, truststore_key=,
+               # wallet_key=, database_key=/db_key= and
+               # data_key= leaked whole beside the
+               # redacted master_key=/session_key=;
+               # primary_key, foreign_key and row_key
+               # stay prose.
+               r"(?:vault|kms|root|jwt|webhook|cookie|"
+               r"keystore|truststore|wallet|database|db|"
+               r"data)[_-]?key)"
                # (?!=): a comparison's second equals is
                # not the value (see the fold in redact()).
                r"\s*[:=]\s*(?!=)\S+"),
@@ -498,12 +510,18 @@ def _redact_scheme_token(match):
 # unquoted pattern carries was missing here and in every
 # quoted/XML/two-argument twin below: {"passwordless":
 # "true"}, {"secretary": "Jo"} and <tokenism> redacted.
+# The twins also named signing_key but not the rest of
+# the *_key family the unquoted pattern redacts:
+# {"ssh_key": ...}, <master_key>...</master_key>,
+# setenv('VAULT_KEY', ...) and a quoted multi-word
+# master_key="two words" all leaked whole beside their
+# unquoted twins; public_key and sort_key stay prose.
 _QUOTED_SECRET = re.compile(
     r"""(?i)(["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
     # {"auth": ...}, {"session": ...} and {"passphrase": ...}
     # leaked while their unquoted forms redacted.
-    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|"""
     r"""verification[_-]?code|auth[_-]?code|"""
     r"""set-cookie|passphrase|passcode|totp|"""
@@ -519,7 +537,7 @@ _QUOTED_SECRET = re.compile(
 _ESCAPED_QUOTED_SECRET = re.compile(
     r"""(?i)(\\["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
-    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]{0,64}\\["']\s*(?:=>|[:=])\s*\\["'])"""
     r"""(?:\\\\.|[^"'\\])*(\\["'])""")
@@ -534,7 +552,7 @@ _ESCAPED_QUOTED_SECRET = re.compile(
 _TWO_ARG_SECRET = re.compile(
     r"""(?i)\b((?:setenvironmentvariable|setdefault|putenv|setproperty|"""
     r"""setenv)\s*\(\s*(["'])[A-Za-z0-9_.-]*"""
-    r"""(?:api[._-]?key|access[._-]?key|private[._-]?key|secret|"""
+    r"""(?:api[._-]?key|access[._-]?key|private[._-]?key|secret|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[._-]?key|"""
     r"""token|password|passwd|pwd|credentials?|auth|session|"""
     r"""cookie|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_.-]*\2\s*,\s*)(["'])(?:\\.|[^"'\\])*\3""")
@@ -567,7 +585,7 @@ _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}")
 _NUMERIC_SECRET = re.compile(
     r"""(?i)(["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
-    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"""
     r"""auth[_-]?code|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]{0,64}["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
@@ -578,7 +596,7 @@ _XML_SECRET = re.compile(
     r"(?i)(<([A-Za-z0-9_-]{1,64}:)?([A-Za-z0-9_-]{0,64}"
     r"(?:api[_-]?key|access[_-]?key|"
     r"private[_-]?key|secret|token|password|passwd|pwd|"
-    r"credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|otp|auth|session|cookie|"
+    r"credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"
     r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
     r"auth[_-]?code|passphrase|passcode|totp|assertion|"
     r"seed[_-]?phrase|recovery[_-]?phrase|mnemonic|"
@@ -591,7 +609,7 @@ _XML_SECRET = re.compile(
 _XML_VALUE_SECRET = re.compile(
     r"""(?i)(<(?:[A-Za-z0-9_-]{1,64}:)?[A-Za-z0-9_-]{0,64}"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
-    r"""token|password|passwd|pwd|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|"""
+    r"""token|password|passwd|pwd|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|"""
     r"""otp|auth|session|cookie|pin|cvv2?|cvc|passphrase|"""
     r"""passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)[A-Za-z0-9_-]{0,64}\s[^>]*?\bvalue\s*=\s*)"""
     r"""(?:"[^"]*"|'[^']*')""")
@@ -625,7 +643,7 @@ _PASSPHRASE = re.compile(
 _QUOTED_VALUE = re.compile(
     r"""(?i)((?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
-    r"""passphrase|passcode|auth|session|cookie|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
+    r"""passphrase|passcode|auth|session|cookie|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]{0,64}\s*(?:=>|[:=])\s*)(["'])[^"']*\2""")
 # Secrets on a command line, recorded verbatim as a test
 # command: --password value, curl -u user:pass, sshpass -p
@@ -734,6 +752,12 @@ _CLI_SECRET = re.compile(
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
     r"(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate)[_ -]?key|"
+    # "the vault key is ...", "the session key is ..."
+    # and their store-key twins leaked beside "the
+    # master key is ...".
+    r"(?:vault|kms|root|jwt|webhook|cookie|keystore|"
+    r"truststore|wallet|database|db|data|session)"
+    r"[_ -]?key|"
     r"client[_ -]?secret)\s+"
     r"(?:is|set to|changed to|reset to)\s*:?\s+)[^\r\n]+"
     # The other tenses are the same sentence: "password
@@ -817,6 +841,13 @@ _CLI_SECRET = re.compile(
     r"wallet[_ -]?seed|seed[_ -]?phrase|network[_ -]?key|"
     r"ssh[_ -]?key|deploy[_ -]?key|licen[cs]e[_ -]?key|"
     r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate)[_ -]?key|"
+    # "vault key X", "session key X" and their
+    # store-key twins leaked beside "master key X";
+    # the credential-look gate keeps "vault key
+    # rotation" and "session key handling" prose.
+    r"(?:vault|kms|root|jwt|webhook|cookie|keystore|"
+    r"truststore|wallet|database|db|data|session)"
+    r"[_ -]?key|"
     r"activation[_ -]?key|product[_ -]?key|"
     # "recovery key ABCD-EFGH", "master key ...",
     # "db pass hunter2", "credentials hunter2" and
