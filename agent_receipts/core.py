@@ -170,22 +170,26 @@ _SECRET_PATTERNS = [
     # discord.com/api/webhooks/... paste and an
     # outlook.office365.com webhook all leaked whole, and
     # userinfo redaction left the webhook path behind it.
-    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+    # The optional userinfo is length-bounded: unbounded,
+    # it rescanned to the end of the token at every word
+    # boundary when no "@" followed, and a 20,000-char
+    # "a=a=a=..." summary took seconds per pattern.
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]{1,128}@)?"
                r"hooks\.slack(?:-gov)?\.com\.?(?::\d+)?/\S+"),
     # The canary/ptb Discord hosts and the versioned
     # /api/v10/webhooks/ path are the same posting
     # credential, and a Telegram bot API URL carries the
     # bot token behind "bot", where the bare-token
     # pattern's word boundary cannot see it.
-    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]{1,128}@)?"
                r"(?:[a-z]+\.)?(?:discord\.com|discordapp\.com)"
                r"\.?(?::\d+)?/api/(?:v\d+/)?webhooks/\S+"),
-    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]{1,128}@)?"
                r"api\.telegram\.org\.?(?::\d+)?/bot\S+"),
-    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
-               r"[A-Za-z0-9.-]*\.webhook\.office(?:365)?\.com"
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]{1,128}@)?"
+               r"[A-Za-z0-9.-]{0,128}\.webhook\.office(?:365)?\.com"
                r"\.?(?::\d+)?/\S+"),
-    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]{1,128}@)?"
                r"outlook\.office(?:365)?\.com\.?(?::\d+)?"
                r"/webhook/\S+"),
     # AKIA is the long-lived AWS key id; ASIA (temporary),
@@ -1624,7 +1628,7 @@ def redact(text: str) -> str:
     # "_password:_ reset flow" stays prose.
     text = re.sub(
         r"(?i)(\*{1,2}|_{1,2}|~~|==)"
-        r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
+        r"([A-Za-z0-9_ -]{0,64}(?:password|passwd|passphrase|"
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
         r"([:=])\1(?=\s+(?:\S*\d\S*|\S{10,}|"
@@ -1633,7 +1637,7 @@ def redact(text: str) -> str:
         lambda m: m.group(2) + m.group(3), text)
     text = re.sub(
         r"(?i)(\*{1,2}|_{1,2}|~~|==)"
-        r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
+        r"([A-Za-z0-9_ -]{0,64}(?:password|passwd|passphrase|"
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
         r"\1(?=\s*[:=])",
@@ -1662,46 +1666,57 @@ def redact(text: str) -> str:
     # hunter2secret", and the possessive and key-label
     # forms ("is my password", "is the api key") beside
     # that. Credential-gated, so "security is
-    # the password policy" stays prose.
-    text = re.sub(
-        r"(?i)(?<![\w@.-])[\"'`]?"
-        r"(?=\S{4,}[\"'`]?\s+(?:is|was)\s+"
-        r"(?:the|my|your|our|his|her|their|a|an)\s+"
-        r"(?:password|passwd|passphrase|passcode|secret|"
-        r"token|api[ _-]?key|access[ _-]?key|"
-        r"private[ _-]?key|session[ _-]?id|credentials?)\b)"
-        r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
-        r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
-        r"\S*[a-z]\S*[A-Z]\S*)))"
-        r"\S+?(?=[\"'`]?\s+(?:is|was)\s+"
-        r"(?:the|my|your|our|his|her|their|a|an)\s+"
-        r"(?:password|passwd|passphrase|passcode|secret|"
-        r"token|api[ _-]?key|access[ _-]?key|"
-        r"private[ _-]?key|session[ _-]?id|credentials?)\b)",
-        "[redacted]", text)
+    # the password policy" stays prose. The value must
+    # start a word (after whitespace, a quote or an
+    # opening bracket): retrying the lookaheads at every
+    # offset inside one long token was quadratic, and a
+    # 20,000-character summary of "=" or "a=" took tens
+    # of seconds to redact, so verify() on an untrusted
+    # ledger could hang CI. The verb gate skips the scan
+    # entirely when no reversed sentence can be present.
+    if re.search(r"(?i)\b(?:is|was)\b", text):
+        text = re.sub(
+            r"(?i)(?<![^\s\"'`(\[{])[\"'`]?"
+            r"(?=\S{4,}[\"'`]?\s+(?:is|was)\s+"
+            r"(?:the|my|your|our|his|her|their|a|an)\s+"
+            r"(?:password|passwd|passphrase|passcode|secret|"
+            r"token|api[ _-]?key|access[ _-]?key|"
+            r"private[ _-]?key|session[ _-]?id|credentials?)\b)"
+            r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
+            r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
+            r"\S*[a-z]\S*[A-Z]\S*)))"
+            r"\S+?(?=[\"'`]?\s+(?:is|was)\s+"
+            r"(?:the|my|your|our|his|her|their|a|an)\s+"
+            r"(?:password|passwd|passphrase|passcode|secret|"
+            r"token|api[ _-]?key|access[ _-]?key|"
+            r"private[ _-]?key|session[ _-]?id|credentials?)\b)",
+            "[redacted]", text)
     # The parenthetical reversed form names the value
     # first too: "hunter2secret (my password)" leaked
     # whole beside "hunter2secret is my password".
     # Credential-gated, so "security (my password
-    # policy)" stays prose.
-    text = re.sub(
-        r"(?i)(?<![\w@.-])[\"'`]?"
-        r"(?=\S{4,}[\"'`]?\s*\(\s*"
-        r"(?:the|my|your|our|his|her|their|a|an)\s+"
-        r"(?:password|passwd|passphrase|passcode|secret|"
-        r"token|api[ _-]?key|access[ _-]?key|"
-        r"private[ _-]?key|session[ _-]?id|credentials?)"
-        r"\s*\))"
-        r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
-        r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
-        r"\S*[a-z]\S*[A-Z]\S*)))"
-        r"\S+?(?=[\"'`]?\s*\(\s*"
-        r"(?:the|my|your|our|his|her|their|a|an)\s+"
-        r"(?:password|passwd|passphrase|passcode|secret|"
-        r"token|api[ _-]?key|access[ _-]?key|"
-        r"private[ _-]?key|session[ _-]?id|credentials?)"
-        r"\s*\))",
-        "[redacted]", text)
+    # policy)" stays prose. Same word-start anchor and
+    # presence gate as the reversed sentence above: a
+    # long bracket run with no "(" scanned quadratically.
+    if "(" in text:
+        text = re.sub(
+            r"(?i)(?<![^\s\"'`(\[{])[\"'`]?"
+            r"(?=\S{4,}[\"'`]?\s*\(\s*"
+            r"(?:the|my|your|our|his|her|their|a|an)\s+"
+            r"(?:password|passwd|passphrase|passcode|secret|"
+            r"token|api[ _-]?key|access[ _-]?key|"
+            r"private[ _-]?key|session[ _-]?id|credentials?)"
+            r"\s*\))"
+            r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
+            r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
+            r"\S*[a-z]\S*[A-Z]\S*)))"
+            r"\S+?(?=[\"'`]?\s*\(\s*"
+            r"(?:the|my|your|our|his|her|their|a|an)\s+"
+            r"(?:password|passwd|passphrase|passcode|secret|"
+            r"token|api[ _-]?key|access[ _-]?key|"
+            r"private[ _-]?key|session[ _-]?id|credentials?)"
+            r"\s*\))",
+            "[redacted]", text)
     # "session id: hunter2secret" leaked beside the
     # session_id= form, "password;hunter2secret" and
     # "password|hunter2secret" beside their spaced
@@ -1735,6 +1750,25 @@ def redact(text: str) -> str:
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
         r"secret|token)\s*,\s*" + _cred_strict,
+        r"\1=", text)
+    # A bracketed label is the same note heading:
+    # "[password] hunter2secret", "(password) ..." and
+    # "{token} ..." leaked whole beside the plain label,
+    # as did the exotic spaced separators and the
+    # percent-encoded space ("password ~ hunter2secret",
+    # "password%20hunter2secret"). Strict gate, so
+    # "(password) reset flow", "password & token
+    # rotation" and "secret * santa list" stay prose.
+    text = re.sub(
+        r"(?i)[\[({]\s*(password|passwd|passphrase|"
+        r"passcode|secret|token|api[ _-]?key|"
+        r"access[ _-]?key|private[ _-]?key|credentials?)"
+        r"\s*[\])}]\s*[:=]?\s*" + _cred_strict,
+        r"\1=", text)
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token)(?:\s*[~#*+&%!?^]\s*|%20)"
+        + _cred_strict,
         r"\1=", text)
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
@@ -1807,7 +1841,7 @@ def redact(text: str) -> str:
     # "`token` expiry" stay prose.
     text = re.sub(
         r"(?i)(\*{1,2}|_{1,2}|~~|==|`)"
-        r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
+        r"([A-Za-z0-9_ -]{0,64}(?:password|passwd|passphrase|"
         r"passcode|api[_ -]?key|access[_ -]?key|"
         r"private[_ -]?key|secret|token|credentials?))"
         r"\1(?=\s+(?!--)(?:\S*\d\S*|\S{10,}|"
@@ -2058,7 +2092,7 @@ def redact(text: str) -> str:
                 + "[redacted]" + match.group(4))
 
     text = re.sub(
-        r"(?i)(!?\[(?:[A-Za-z0-9_ -]*"
+        r"(?i)(!?\[(?:[A-Za-z0-9_ -]{0,64}"
         r"(?:password|passwd|passphrase|passcode|"
         r"api[_ -]?key|access[_ -]?key|private[_ -]?key|"
         r"secret|token|credentials?))\])"
@@ -2142,13 +2176,18 @@ def redact(text: str) -> str:
     # spelling both leaked whole. Gated on the command
     # name on the same line, so a bare user:word in prose
     # or a time stays readable.
-    out = re.sub(
-        r"(?i)(\b[\w.-]+:)[^\s'\"]+"
-        r"(?=[^\r\n]*\bchpasswd\b)",
-        r"\1[redacted]", out)
-    out = re.sub(
-        r"(?i)(\bchpasswd\b[^\r\n]*?\b[\w.-]+:)[^\s'\"]+",
-        r"\1[redacted]", out)
+    # Gated on the command name: without it the lookahead
+    # rescanned the line at every colon, quadratically on
+    # a long URL-shaped token.
+    if "chpasswd" in out.lower():
+        out = re.sub(
+            r"(?i)(\b[\w.-]+:)[^\s'\"]+"
+            r"(?=[^\r\n]*\bchpasswd\b)",
+            r"\1[redacted]", out)
+        out = re.sub(
+            r"(?i)(\bchpasswd\b[^\r\n]*?\b[\w.-]+:)"
+            r"[^\s'\"]+",
+            r"\1[redacted]", out)
     out = _CLI_SECRET.sub(
         lambda m: next(g for g in m.groups() if g) + "[redacted]", out)
     for _ in range(4):
@@ -2179,9 +2218,9 @@ def redact(text: str) -> str:
     # protocol-relative, bare-host, uppercase, trailing-dot
     # and explicit-port forms leaked whole beside it.
     out = re.sub(
-        r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+        r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]{1,128}@)?"
         r"(?:hooks\.zapier\.com|maker\.ifttt\.com"
-        r"|hook\.[A-Za-z0-9.-]*\.make\.com)"
+        r"|hook\.[A-Za-z0-9.-]{0,128}\.make\.com)"
         r"\.?(?::\d+)?/\S+",
         "[redacted]", out)
     # A folded credential header puts the token (or its
