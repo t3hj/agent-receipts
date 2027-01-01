@@ -1838,7 +1838,11 @@ def verify(root: Path, expect_head: str = "",
     if expect_count is not None and (
             not _is_int(expect_count) or expect_count < 0):
         problems.append("expected count must be a non-negative integer")
-    if expect_head and not _HEX64.match(expect_head):
+    # A non-string anchor (an int or bytes from a caller
+    # reading it out of JSON) crashed the regex instead of
+    # failing verification like a malformed string does.
+    if expect_head and not (isinstance(expect_head, str)
+                            and _HEX64.match(expect_head)):
         problems.append(
             "expected head must be a full 64-character lowercase hex hash")
     try:
@@ -1854,7 +1858,7 @@ def verify(root: Path, expect_head: str = "",
             and len(receipts) != expect_count:
         problems.append(
             f"expected {expect_count} receipt(s), found {len(receipts)}")
-    if expect_head and _HEX64.match(expect_head) \
+    if isinstance(expect_head, str) and _HEX64.match(expect_head) \
             and receipts[-1].get("hash") != expect_head:
         problems.append("head hash does not match the expected anchor")
     return (not problems, problems)
