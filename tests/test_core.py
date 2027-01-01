@@ -2428,5 +2428,21 @@ class TestSpacedAndLeetLabels(unittest.TestCase):
     def test_leet_prose_stays_readable(self):
         self.assertIn("reset", redact("p@ssword reset flow"))
 
+
+class TestBlankActor(unittest.TestCase):
+    def test_blank_actor_refused_and_fails_verify(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                record(Path(tmp), title="First", actor="")
+            root = Path(tmp)
+            record(root, title="First")
+            receipts = read_receipts(root)
+            receipts[0]["actor"] = "  "
+            receipts[0]["hash"] = receipt_hash(receipts[0])
+            ledger_path(root).write_text(
+                json.dumps(receipts[0]) + "\n")
+            ok, _ = verify(root)
+            self.assertFalse(ok)
+
 if __name__ == "__main__":
     unittest.main()

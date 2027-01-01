@@ -2225,6 +2225,11 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
         if not isinstance(receipt.get(field), str) \
                 or len(receipt[field]) > _TEXT_CAPS[field]:
             bad(field)
+    # A blank actor is proof by nobody: the approver may
+    # be blank ("nobody yet"), the actor may not.
+    if isinstance(receipt.get("actor"), str) \
+            and not receipt["actor"].strip():
+        bad("actor")
     git = receipt.get("git")
     if not isinstance(git, dict):
         bad("git")
@@ -2405,6 +2410,8 @@ def record(root: Path, *, title: str, summary: str = "",
     if _has_surrogate([title, summary, approver, actor,
                        tests, urls, claims, unverified]):
         raise ValueError("receipt text holds a lone surrogate")
+    if isinstance(actor, str) and not redact(actor).strip():
+        raise ValueError("actor must be a non-empty string")
     if not redact(title).strip():
         # A title of invisible characters passed the strip
         # check, redacted to blank, and record() wrote a
