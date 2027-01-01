@@ -783,6 +783,25 @@ class TestEncodedSecrets(unittest.TestCase):
             self.assertNotIn("9012-3456", out, text)
         self.assertEqual(redact("author%3Dtehj"), "author%3Dtehj")
 
+    def test_entity_and_escape_separators_redact(self):
+        # The entity/escape separator leaked beside the
+        # percent/fullwidth forms: password&#61;...,
+        # password\u003d... and an unquoted escaped key
+        # were written to the ledger verbatim.
+        for text in ("password&#61;hunter2secret",
+                     "password&equals;hunter2secret",
+                     "password&colon;hunter2secret",
+                     "password&#x3d;hunter2secret",
+                     "password\\u003dhunter2secret",
+                     "api_key\\x3dhunter2secret",
+                     "pass\\u0077ord=hunter2secret",
+                     "pass&#119;ord&#61;hunter2secret",
+                     '{"password"\\u003a "hunter2secret"}'):
+            self.assertNotIn("hunter2secret", redact(text), text)
+        for prose in ("author&#61;tehj", "secretary&#61;tehj",
+                      "status&#61;200"):
+            self.assertEqual(redact(prose), prose)
+
 
 class TestSummaryStructure(unittest.TestCase):
     def test_summary_cannot_forge_a_heading_or_list(self):
