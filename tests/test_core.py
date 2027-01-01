@@ -197,6 +197,19 @@ class ReceiptTests(unittest.TestCase):
         self.assertIn("does not fetch it", text)
         self.assertNotIn("Verified live:", text)
 
+    def test_summary_dates_and_attributes_the_receipt(self):
+        # The summary a reviewer reads carried no date or
+        # actor, so an old receipt looked like current proof.
+        r = record(self.root, title="Ship", actor="agent")
+        text = markdown_summary(r)
+        self.assertIn(
+            f"- Recorded: {r['timestamp']} by agent", text)
+        bare = markdown_summary(
+            {"index": 0, "title": "T", "hash": "abc"})
+        self.assertIn(
+            "- Recorded: an unknown time by an unknown actor",
+            bare)
+
 
     def test_redaction_covers_connection_strings_and_cookies(self):
         samples = [
