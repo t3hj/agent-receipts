@@ -391,11 +391,50 @@ _AUTH_HEADER = re.compile(
     r"access-key|subscription-key)"
     r"(?:-[a-z0-9]+)*|[a-z0-9]+-key)\s*:\s*)[^\r\n]+")
 # A bare Basic credential with no header name in front of it.
-# The lookaheads keep ordinary prose ("Basic authentication")
-# intact: a base64 credential mixes case and digits.
+# The digit lookahead kept ordinary prose ("Basic
+# authentication") intact, but a credential whose base64
+# happens to hold no literal digit ("user:hunter2" encodes
+# to dXNlcjpoaHVudGVyMg==) leaked whole beside the digit-
+# carrying spelling, padding and all. A Basic value is
+# base64 of user:password, so decode it: a colon in the
+# decoded text is the credential, whatever its spelling.
+# The old digit-and-case shape stays as a fallback for a
+# token that does not decode. Negotiate/NTLM carry the same
+# bare token with no header name; prose ("Negotiate
+# authentication terms") has no digit, padding or second
+# capital for the token shape to read.
 _BASIC = re.compile(
-    r"(?i)\bBasic\s+(?=[A-Za-z0-9+/]*\d)(?=[A-Za-z0-9+/]*[A-Z])"
-    r"[A-Za-z0-9+/]{8,}={0,2}\b")
+    r"(?i)\bBasic\s+([A-Za-z0-9+/]{8,}={0,2})"
+    r"(?![A-Za-z0-9+/=])")
+_SCHEME_TOKEN = re.compile(
+    r"(?i)\b(Negotiate|NTLM)\s+([A-Za-z0-9+/=_-]{12,})"
+    r"(?![A-Za-z0-9+/=_-])")
+
+
+def _redact_basic(match):
+    token = match.group(1)
+    import base64
+
+    try:
+        decoded = base64.b64decode(
+            token + "=" * (-len(token) % 4), validate=True)
+    except ValueError:
+        decoded = b""
+    if b":" in decoded and all(
+            0x20 <= byte < 0x7F for byte in decoded):
+        return "Basic [redacted]"
+    if any(char.isdigit() for char in token) and any(
+            char.isupper() for char in token):
+        return "Basic [redacted]"
+    return match.group(0)
+
+
+def _redact_scheme_token(match):
+    token = match.group(2)
+    if any(char.isdigit() or char in "+/=" for char in token) \
+            or sum(char.isupper() for char in token) >= 2:
+        return f"{match.group(1)} [redacted]"
+    return match.group(0)
 # A quoted key is how secrets actually arrive — pasted JSON or a
 # Python dict. The key=value pattern above requires the separator
 # straight after the key name, so {"password": "..."} walked
@@ -1340,7 +1379,8 @@ def redact(text: str) -> str:
         lambda m: (m.group(1) + "[redacted]") if m.group(1)
         else (m.group(2) or m.group(3)) + "=[redacted]", out)
     out = _BEARER.sub("Bearer [redacted]", out)
-    out = _BASIC.sub("Basic [redacted]", out)
+    out = _BASIC.sub(_redact_basic, out)
+    out = _SCHEME_TOKEN.sub(_redact_scheme_token, out)
     for pat in _SECRET_PATTERNS:
         # Keep the key name for key=value shapes only (see
         # _KEY_VALUE_PATTERNS): a Telegram token's colon kept
