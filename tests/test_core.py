@@ -3189,5 +3189,31 @@ class TestAnsibleVaultBody(unittest.TestCase):
                    "not hex prose stays"))
 
 
+class TestEncryptedBlocks(unittest.TestCase):
+    def test_age_gitcrypt_and_sops_blocks_redact(self):
+        # An age encrypted file, a git-crypt key block
+        # and a SOPS encrypted value have no PRIVATE
+        # KEY wording and were written to the ledger
+        # whole, beside the vault body already redacted.
+        for sample in (
+                "-----BEGIN AGE ENCRYPTED FILE-----\n"
+                "SECRETAGEBODY\n"
+                "-----END AGE ENCRYPTED FILE-----",
+                "-----BEGIN AGE ENCRYPTED FILE-----\n"
+                "SECRETAGEBODY",
+                "-----BEGIN GITCRYPTKEY-----\n"
+                "SECRETKEYMATERIAL\n"
+                "-----END GITCRYPTKEY-----",
+                "ENC[AES256_GCM,data:SECRETDATA123,"
+                "iv:abc,tag:def,type:str]"):
+            out = redact(sample)
+            self.assertNotIn("SECRET", out, sample)
+        # The age public recipient is meant to be
+        # shared and stays readable.
+        recipient = ("age1qqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+                     "qqqqqqqqqqqqqqqqqqqqsy96krd")
+        self.assertEqual(redact(recipient), recipient)
+
+
 if __name__ == "__main__":
     unittest.main()
