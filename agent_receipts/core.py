@@ -87,7 +87,7 @@ _SECRET_PATTERNS = [
     # The npmrc legacy _auth= is the same basic-auth
     # credential as auth=; the leading underscore hid it
     # from the word boundary.
-    re.compile(r"(?i)(?:\b|(?<=_))(?:auth|cred|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|"
+    re.compile(r"(?i)(?:\b|(?<=_))(?:auth|cred|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|"
                r"encryption[_-]?key|decryption[_-]?key|"
                r"master[_-]?key|otp|session[_-]?key|cookie|"
                # Azure AccountKey/SharedAccessSignature, a
@@ -137,8 +137,15 @@ _SECRET_PATTERNS = [
                # certificate_key= leaked whole beside the
                # redacted ssh_key=; public_key, sort_key
                # and cache_key stay prose.
-               r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate)"
+               r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate|"
+               r"ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault)"
                r"[_-]?key|"
+               # The algorithm/protocol key under its own
+               # name: ecdsa_key=, ed25519_key=, aes_key=,
+               # kerberos_key=, wireguard_key=, saml_key=
+               # and ssh_host_key= leaked whole beside the
+               # redacted rsa_key=/ssh_key=; public_key,
+               # sort_key and cache_key stay prose.
                # The key that unlocks the store under its
                # own name: vault_key=, kms_key=, root_key=,
                # jwt_key=, webhook_key=, cookie_key=,
@@ -167,6 +174,7 @@ _SECRET_PATTERNS = [
     # only, so spinning= and pin-the-version stay prose.
     re.compile(r"(?i)\bpw\s*[:=]\s*\S+"),
     re.compile(r"(?i)\b(?:pin|cvv2?|cvc|card[_-]?pin|"
+               r"pin[_-]?code|otp[_-]?code|"
                r"security[_-]?code|verification[_-]?code|"
                r"one[_-]?time[_-]?(?:code|password)|"
                r"auth[_-]?code|2fa[_-]?code|mfa[_-]?code|"
@@ -521,7 +529,7 @@ _QUOTED_SECRET = re.compile(
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
     # {"auth": ...}, {"session": ...} and {"passphrase": ...}
     # leaked while their unquoted forms redacted.
-    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|"""
     r"""verification[_-]?code|auth[_-]?code|"""
     r"""set-cookie|passphrase|passcode|totp|"""
@@ -537,7 +545,7 @@ _QUOTED_SECRET = re.compile(
 _ESCAPED_QUOTED_SECRET = re.compile(
     r"""(?i)(\\["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
-    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]{0,64}\\["']\s*(?:=>|[:=])\s*\\["'])"""
     r"""(?:\\\\.|[^"'\\])*(\\["'])""")
@@ -552,7 +560,7 @@ _ESCAPED_QUOTED_SECRET = re.compile(
 _TWO_ARG_SECRET = re.compile(
     r"""(?i)\b((?:setenvironmentvariable|setdefault|putenv|setproperty|"""
     r"""setenv)\s*\(\s*(["'])[A-Za-z0-9_.-]*"""
-    r"""(?:api[._-]?key|access[._-]?key|private[._-]?key|secret|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[._-]?key|"""
+    r"""(?:api[._-]?key|access[._-]?key|private[._-]?key|secret|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[._-]?key|"""
     r"""token|password|passwd|pwd|credentials?|auth|session|"""
     r"""cookie|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_.-]*\2\s*,\s*)(["'])(?:\\.|[^"'\\])*\3""")
@@ -585,7 +593,7 @@ _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}")
 _NUMERIC_SECRET = re.compile(
     r"""(?i)(["'][A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
-    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
+    r"""credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"""
     r"""auth[_-]?code|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]{0,64}["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
@@ -596,7 +604,7 @@ _XML_SECRET = re.compile(
     r"(?i)(<([A-Za-z0-9_-]{1,64}:)?([A-Za-z0-9_-]{0,64}"
     r"(?:api[_-]?key|access[_-]?key|"
     r"private[_-]?key|secret|token|password|passwd|pwd|"
-    r"credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"
+    r"credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|otp|auth|session|cookie|"
     r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
     r"auth[_-]?code|passphrase|passcode|totp|assertion|"
     r"seed[_-]?phrase|recovery[_-]?phrase|mnemonic|"
@@ -609,7 +617,7 @@ _XML_SECRET = re.compile(
 _XML_VALUE_SECRET = re.compile(
     r"""(?i)(<(?:[A-Za-z0-9_-]{1,64}:)?[A-Za-z0-9_-]{0,64}"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
-    r"""token|password|passwd|pwd|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|"""
+    r"""token|password|passwd|pwd|credentials?|recovery[_-]?key|backup[_-]?key|signing[_-]?key|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|"""
     r"""otp|auth|session|cookie|pin|cvv2?|cvc|passphrase|"""
     r"""passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)[A-Za-z0-9_-]{0,64}\s[^>]*?\bvalue\s*=\s*)"""
     r"""(?:"[^"]*"|'[^']*')""")
@@ -643,7 +651,7 @@ _PASSPHRASE = re.compile(
 _QUOTED_VALUE = re.compile(
     r"""(?i)((?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
-    r"""passphrase|passcode|auth|session|cookie|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
+    r"""passphrase|passcode|auth|session|cookie|(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_-]?host|host|bitlocker|filevault|master|encryption|decryption|deploy|licen[cs]e|product|serial|subscription|registration|activation|app|application|client|server|shared|preshared|consumer|account|vault|kms|root|jwt|webhook|keystore|truststore|wallet|database|db|data)[_-]?key|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]{0,64}\s*(?:=>|[:=])\s*)(["'])[^"']*\2""")
 # Secrets on a command line, recorded verbatim as a test
 # command: --password value, curl -u user:pass, sshpass -p
@@ -751,7 +759,7 @@ _CLI_SECRET = re.compile(
     # only the password spelling of the sentence was read.
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
-    r"(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate)[_ -]?key|"
+    r"(?:ssh|gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_ -]?host|host|bitlocker|filevault|master)[_ -]?key|"
     # "the vault key is ...", "the session key is ..."
     # and their store-key twins leaked beside "the
     # master key is ...".
@@ -840,7 +848,7 @@ _CLI_SECRET = re.compile(
     # beside "api key X"; their key=value twins redacted.
     r"wallet[_ -]?seed|seed[_ -]?phrase|network[_ -]?key|"
     r"ssh[_ -]?key|deploy[_ -]?key|licen[cs]e[_ -]?key|"
-    r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate)[_ -]?key|"
+    r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate|ecdsa|ed25519|x25519|curve25519|dsa|ec|aes|des|chacha|kerberos|ldap|radius|ipsec|wireguard|openvpn|vpn|saml|oidc|oauth|ssh[_ -]?host|host|bitlocker|filevault)[_ -]?key|"
     # "vault key X", "session key X" and their
     # store-key twins leaked beside "master key X";
     # the credential-look gate keeps "vault key
