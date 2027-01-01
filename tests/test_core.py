@@ -1516,6 +1516,36 @@ class TestBareProviderTokens(unittest.TestCase):
         text = "channel https://discord.com/channels/123/456"
         self.assertEqual(redact(text), text)
 
+    def test_labelled_values_in_other_positions_redact(self):
+        # Escaped JSON, a two-argument setter, an XML
+        # key/value pair, a meta content attribute and a
+        # quoted curl user:password pair carry the label
+        # and secret in separate places; every one leaked
+        # whole (or its second word) beside key=value.
+        for text in (
+                r'{\"password\": \"hunter2secretvalue\"}',
+                r"{\"api_key\": \"abc123secretvalue\"}",
+                "[Environment]::SetEnvironmentVariable("
+                "'PASSWORD','hunter2secretvalue')",
+                "os.environ.setdefault('API_KEY',"
+                "'abc123secretvalue')",
+                "os.putenv('API_KEY','abc123secretvalue')",
+                '<add key="Password" '
+                'value="hunter2secretvalue" />',
+                '<meta name="api-key" '
+                'content="abc123secretvalue">',
+                'curl -u "admin:hunter2 secretvalue" '
+                "https://example.com"):
+            cleaned = redact(text)
+            self.assertNotIn("secretvalue", cleaned, text)
+            self.assertNotIn("hunter2", cleaned, text)
+        for text in (
+                "os.getenv('API_KEY')",
+                "SetEnvironmentVariable('PATH','/usr/bin')",
+                '<add key="Theme" value="dark" />',
+                '<meta name="description" content="A tool">'):
+            self.assertEqual(redact(text), text)
+
     def test_trigger_inngest_and_friends_redact(self):
         # Trigger.dev/Inngest/Paddle/Apify/Kaggle/W&B/
         # Sonar/CircleCI/RubyGems/PubNub-secret/Matrix/

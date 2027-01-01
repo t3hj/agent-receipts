@@ -408,6 +408,30 @@ _QUOTED_SECRET = re.compile(
     # early and left the rest of the secret in the ledger:
     # {"password": "a\"bsecret"} kept bsecret.
     r"""[A-Za-z0-9_-]*["']\s*(?:=>|[:=])\s*["'])(?:\\.|[^"'\\])*(["'])""")
+# Escaped JSON in a log line is the same quoted secret
+# with a backslash before every quote:
+# {\"password\": \"...\"} leaked whole beside its
+# unescaped twin.
+_ESCAPED_QUOTED_SECRET = re.compile(
+    r"""(?i)(\\["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""private[_-]?key|secret|token|password|passwd|pwd|"""
+    r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
+    r"""pin|cvv2?|cvc|passphrase|passcode|totp)"""
+    r"""[A-Za-z0-9_-]*\\["']\s*(?:=>|[:=])\s*\\["'])"""
+    r"""(?:\\\\.|[^"'\\])*(\\["'])""")
+# A two-argument setter carries the label in the first
+# argument and the secret in the second, with no = or :
+# between them: SetEnvironmentVariable('PASSWORD', '...'),
+# os.environ.setdefault('API_KEY', '...') and
+# os.putenv('API_KEY', '...') all leaked whole. A
+# non-secret key (PATH) and a one-argument getenv stay.
+_TWO_ARG_SECRET = re.compile(
+    r"""(?i)\b((?:setenvironmentvariable|setdefault|putenv|"""
+    r"""setenv)\s*\(\s*(["'])[A-Za-z0-9_-]*"""
+    r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
+    r"""token|password|passwd|pwd|credentials?|auth|session|"""
+    r"""cookie|passphrase|passcode|totp)"""
+    r"""[A-Za-z0-9_-]*\2\s*,\s*)(["'])(?:\\.|[^"'\\])*\3""")
 # A session cookie is a credential with an unremarkable name: the
 # key=value patterns above never matched sessionid= or csrftoken=.
 _COOKIE = re.compile(
@@ -422,7 +446,7 @@ _COOKIE = re.compile(
     # same credential with a colon; only the = form read.
     r"|\b(session[_-]?id|csrf[_-]?token|xsrf[_-]?token)"
     r"\s*[:=]\s*[^\s;]+")
-_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=]{8,}")
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}")
 # A numeric JSON value under a secret key ({"pin": 1234})
 # and an XML element (<password>...</password>) carry the
 # same credential with no quotes for _QUOTED_SECRET to read.
@@ -490,7 +514,11 @@ _CLI_SECRET = re.compile(
     # --auth value, whole flag only (--author is prose).
     r"|(--auth(?:=|\s+))\S+"
     # A quoted value is several words: -p 'two words' kept
-    # "words" under a \S+ match.
+    # "words" under a \S+ match. A quoted user:password
+    # pair is the same: -u "admin:two words" kept "words"
+    # because the quote sat before the user, not the value.
+    r"|((?<!\S)(?:-u|--user)(?:=|\s+)([\"'])[^\s:'\"]+:)"
+    r"(?:(?!\4)[^\r\n])*\4"
     r"|((?<!\S)(?:-u|--user)(?:=|\s+)[^\s:]+:)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\bsshpass\b(?:\s+-\w+)*\s+-p\s*)"
@@ -899,19 +927,27 @@ def _redact_password_inputs(text: str) -> str:
     """<input type="password" value="..."> carries the
     password in its value attribute; the element name
     says nothing and the type/name attribute is the label.
-    Attribute order varies, so read the whole tag."""
+    Attribute order varies, so read the whole tag. The
+    appSettings and meta spellings are the same label in
+    another attribute: <add key="Password" value="..."/>
+    and <meta name="api-key" content="..."> leaked whole
+    beside the input form."""
     def fix(match):
         tag = match.group(0)
         if not re.search(
-                r"""\b(?:type|name|id)\s*=\s*["']?[^\s"'>]*"""
-                r"""(?:password|passwd|pwd|secret|token)""",
+                r"""\b(?:type|name|id|key)\s*=\s*["']?[^\s"'>]*"""
+                r"""(?:password|passwd|pwd|secret|token|"""
+                r"""api[_-]?key|access[_-]?key|private[_-]?key|"""
+                r"""credential|auth|session|cookie|passphrase|"""
+                r"""passcode|totp|otp|pin|cvv)""",
                 tag, re.I):
             return tag
         return re.sub(
-            r"""(\bvalue\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)""",
+            r"""(\b(?:value|content)\s*=\s*)"""
+            r"""(?:"[^"]*"|'[^']*'|[^\s>]+)""",
             r"\1[redacted]", tag, flags=re.I)
 
-    return re.sub(r"<input\b[^>]*>", fix, text, flags=re.I)
+    return re.sub(r"<[A-Za-z][^>]*>", fix, text, flags=re.I)
 
 
 def redact(text: str) -> str:
@@ -1075,6 +1111,8 @@ def redact(text: str) -> str:
     out = _BRACKET_SECRET.sub(r"\1[redacted]", out)
     out = _DIGEST_RESPONSE.sub(r"\1[redacted]", out)
     out = _QUOTED_SECRET.sub(r"\1[redacted]\2", out)
+    out = _ESCAPED_QUOTED_SECRET.sub(r"\1[redacted]\2", out)
+    out = _TWO_ARG_SECRET.sub(r"\1\3[redacted]\3", out)
     out = _NUMERIC_SECRET.sub(r"\1[redacted]", out)
     out = _XML_SECRET.sub(r"\1[redacted]\4", out)
     out = _XML_VALUE_SECRET.sub(r"\1[redacted]", out)
