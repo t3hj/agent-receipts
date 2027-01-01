@@ -2551,11 +2551,24 @@ def read_receipts(root: Path) -> list[dict]:
     if not path.exists():
         return []
     receipts = []
-    # utf-8-sig: an editor's byte-order mark is not a
-    # corrupt ledger, and refusing it named no receipt.
-    for number, line in enumerate(
-            path.read_text(encoding="utf-8-sig").splitlines(),
-            start=1):
+    # Streamed, with a per-line cap: read_text().splitlines()
+    # held a crafted ledger twice in memory, and a single
+    # line of any size was parsed whole before the shape
+    # caps could refuse it. No receipt record() writes
+    # approaches 8MB of JSON (every field is capped), so a
+    # longer line is not a receipt. utf-8-sig: an editor's
+    # byte-order mark is not a corrupt ledger, and
+    # refusing it named no receipt.
+    def _lines():
+        with path.open(encoding="utf-8-sig") as handle:
+            for number, line in enumerate(handle, start=1):
+                if len(line) > 8_000_000:
+                    raise ValueError(
+                        f"{path} line {number}: receipt "
+                        f"line is implausibly long")
+                yield number, line
+
+    for number, line in _lines():
         if not line.strip():
             continue
         def _no_duplicates(pairs):
@@ -2900,16 +2913,26 @@ def _chain_problems(receipts: list[dict]) -> list[str]:
             except ValueError:
                 moment = None
             if moment is not None and moment.tzinfo is not None:
-                if (moment - now).days > 1:
+                # Timedelta.days floors: a receipt 47
+                # hours in the future, or 47 hours before
+                # its predecessor, read as one day and
+                # passed the one-day slack. Measure the
+                # slack exactly, and against the latest
+                # time seen: stepping back 23 hours at a
+                # time walked a ledger back years, each
+                # step inside the slack.
+                if (moment - now).total_seconds() > 86400:
                     problems.append(
                         f"receipt {i}: timestamp is in the "
                         f"future")
                 if prev_time is not None and \
-                        (prev_time - moment).days > 1:
+                        (prev_time - moment).total_seconds() \
+                        > 86400:
                     problems.append(
                         f"receipt {i}: timestamp goes "
                         f"backwards")
-                prev_time = moment
+                if prev_time is None or moment > prev_time:
+                    prev_time = moment
         problems.extend(_shape_problems(r, i))
         if r.get("index") != i:
             problems.append(f"receipt {i}: index is {r.get('index')}")
