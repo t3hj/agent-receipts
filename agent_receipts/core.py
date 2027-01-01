@@ -425,7 +425,14 @@ _SECRET_PATTERNS = [
                r"\$[./A-Za-z0-9]{22}\b"),
     re.compile(r"\$7\$[./A-Za-z0-9]+\$[./A-Za-z0-9]+"
                r"\$[./A-Za-z0-9]{20,}"),
-    re.compile(r"\bxprv[1-9A-HJ-NP-Za-km-z]{50,}\b"),
+    # The other extended-private-key prefixes are the same
+    # wallet tree under another script type or coin: yprv /
+    # zprv (nested and native SegWit), Yprv / Zprv (multisig),
+    # tprv / uprv / vprv (testnet), Ltpv / Mtpv (Litecoin)
+    # and dgpv (Dogecoin) all leaked whole beside xprv. The
+    # public twins (xpub, zpub) are watch-only and stay.
+    re.compile(r"\b(?:xprv|yprv|zprv|Yprv|Zprv|tprv|uprv|vprv"
+               r"|Ltpv|Mtpv|dgpv)[1-9A-HJ-NP-Za-km-z]{50,}\b"),
     # A bare Bitcoin WIF key or Solana secret key has no
     # label and no prefix: both were written to the ledger
     # whole beside the xprv form. The shapes are distinctive
