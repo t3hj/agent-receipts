@@ -1629,6 +1629,23 @@ def redact(text: str) -> str:
         r"(?i)(?<=--)([a-z0-9-]{0,64}?)pass-(word|phrase|code)\b",
         lambda m: m.group(1) + "pass" + m.group(2).lower(),
         text)
+    # A dotted, slashed or Unicode-dash compound label is
+    # the same key: "api.key:", "private/key:" and
+    # "api\u2011key:" (non-breaking hyphen) leaked whole
+    # beside "api_key:", because only [_-] joined the
+    # halves and a bare "key" names no secret on its own.
+    # Fold only where an assignment follows, so a path or
+    # a sentence naming the file stays prose.
+    text = re.sub(
+        r"(?i)(?<![A-Za-z0-9_-])(api|access|private|client|"
+        r"signing|encryption|decryption|master|session|"
+        r"shared|consumer|app|application|deploy|ssh|auth|"
+        r"server|product|serial|subscription|registration|"
+        r"licen[cs]e|activation|preshared|account)"
+        r"[./\u00b7\u2010-\u2014\u2212\uff0d](key)"
+        r"(?=[\"']?\s*[:=])",
+        lambda m: m.group(1).lower() + "_" + m.group(2).lower(),
+        text)
     # A markdown-emphasised label is the same label:
     # "**password**: hunter2", "*api key*: ..." and
     # "**token** = ..." leaked beside the plain forms.
@@ -1770,9 +1787,13 @@ def redact(text: str) -> str:
     # folded at the "\" and redacted "u003a" as the
     # value, leaving the password standing after it.
     # The encoded-separator fold below reads it whole.
+    # The fullwidth and broken bars are the pipe typed in
+    # another script: "password\uff5chunter2secret" leaked
+    # beside "password|hunter2secret".
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
-        r"secret|token)\s*(?:[;|]|\\(?![uxU][0-9a-fA-F{]))"
+        r"secret|token)\s*(?:[;|\uff5c\u00a6]"
+        r"|\\(?![uxU][0-9a-fA-F{]))"
         r"\s*" + _cred,
         r"\1=", text)
     # The comma spelling is the same paste in a CSV row
@@ -2738,7 +2759,10 @@ def _is_verified_url(value) -> bool:
     try:
         parts = urlsplit(text)
         # Accessing port raises on an out-of-range port.
-        _ = parts.port
+        # Port 0 is in range and still no page: nothing
+        # listens there, so the checked URL checked nothing.
+        if parts.port == 0:
+            return False
         hostname = parts.hostname
     except ValueError:
         return False
@@ -2753,10 +2777,27 @@ def _is_verified_url(value) -> bool:
     # stay; empty, overlong or hyphen-edged labels do not.
     if ":" in hostname:  # IPv6 literal, urlsplit-checked
         return True
+    if parts.netloc.startswith("["):
+        # An IPvFuture literal ("[v1.fe]") is urlsplit-
+        # checked syntax no browser or resolver opens;
+        # a bracketed host that is not IPv6 (handled
+        # above) is that or nothing.
+        return False
     host = hostname[:-1] if hostname.endswith(".") \
         else hostname
     if not host or len(host) > 253:
         return False
+    labels = host.split(".")
+    if all(label.isdigit() for label in labels):
+        # A numeric host is an IPv4 address or nothing:
+        # "999.999.999.999" and "1.2.3.4.5" verified clean
+        # beside a real link, and no resolver opens either.
+        # A single numeric label stays (a local address
+        # spelling), as localhost does.
+        if len(labels) > 1 and not (
+                len(labels) == 4 and all(
+                    int(label) <= 255 for label in labels)):
+            return False
     return all(
         0 < len(label) <= 63
         and not label.startswith("-")
