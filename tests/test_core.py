@@ -3100,6 +3100,46 @@ class TestRound77Redaction(unittest.TestCase):
                       '{"sort_key": "name"}'):
             self.assertEqual(redact(prose), prose)
 
+    def test_algorithm_and_protocol_key_names(self):
+        # The algorithm/protocol key under its own name
+        # leaked whole beside rsa_key=/ssh_key=:
+        # ecdsa_key=, ed25519_key=, aes_key=,
+        # kerberos_key=, wireguard_key=, saml_key= and
+        # ssh_host_key=, quoted and XML forms included.
+        # pin_code=/otp_code= leaked beside pin=/otp=.
+        for name in ("ecdsa", "ed25519", "x25519", "dsa",
+                     "ec", "aes", "des", "chacha",
+                     "kerberos", "ldap", "radius", "ipsec",
+                     "wireguard", "openvpn", "vpn", "saml",
+                     "oidc", "oauth", "host", "bitlocker",
+                     "filevault"):
+            for text in (
+                    f"{name}_key: abc123secretvalue",
+                    f"{name} key: abc123secretvalue",
+                    f"the {name} key is abc123secretvalue",
+                    '{"%s_key": "abc123secretvalue"}' % name,
+                    "<%s_key>abc123secretvalue</%s_key>"
+                    % (name, name)):
+                self.assertNotIn("abc123secretvalue",
+                                 redact(text), text)
+        for text in ("ssh_host_key: abc123secretvalue",
+                     '{"ssh_host_key": "abc123secretvalue"}',
+                     "setenv('ECDSA_KEY', "
+                     "'abc123secretvalue')",
+                     'ecdsa_key="two words secret"',
+                     "pin_code: 4321",
+                     "otp_code: abc123secretvalue"):
+            self.assertNotIn("abc123secretvalue",
+                             redact(text), text)
+            self.assertNotIn("4321", redact(text), text)
+        for prose in ("sort_key: abc123secretvalue",
+                      "public_key: abc123secretvalue",
+                      "cache_key: abc123secretvalue",
+                      "ecdsa key rotation is monthly",
+                      "host key checking guide",
+                      "monkey: banana"):
+            self.assertEqual(redact(prose), prose)
+
 
 if __name__ == "__main__":
     unittest.main()
