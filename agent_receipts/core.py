@@ -600,13 +600,17 @@ _PRIVATE_KEY = re.compile(
 _PASSPHRASE = re.compile(
     # "pass phrase: correct horse battery" leaked beside
     # the one-word passphrase spelling.
-    r"(?i)\b((?:password|passwd|passphrase|pass phrase|pwd)"
+    r"(?i)\b((?:password|passwd|passphrase|pass phrase|pwd|pass|"
+    r"api key|access key|private key|signing key|secret key|"
+    r"wi-?fi key|wpa key|network key|shared key|"
+    r"encryption key|security key|recovery key|backup key|"
+    r"master key|client secret)"
     r"[\"']?\s*:\s*)[^\r\n]+")
 _QUOTED_VALUE = re.compile(
-    r"""(?i)((?<![A-Za-z0-9_-])[A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""(?i)((?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,64}(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
     r"""passphrase|passcode|auth|session|cookie|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
-    r"""[A-Za-z0-9_-]*\s*(?:=>|[:=])\s*)(["'])[^"']*\2""")
+    r"""[A-Za-z0-9_-]{0,64}\s*(?:=>|[:=])\s*)(["'])[^"']*\2""")
 # Secrets on a command line, recorded verbatim as a test
 # command: --password value, curl -u user:pass, sshpass -p
 # value, mysql -pvalue. None carries the key=value shape.
@@ -1785,6 +1789,98 @@ def redact(text: str) -> str:
         r"secret|token)\s*\(\s*(?:is|was)\s*\)\s*"
         + _cred,
         r"\1 is ", text)
+    # Compound assignment and the R arrows are the same
+    # assignment: "password ?= hunter2secret",
+    # "token ||= ..." and "token <- ..." leaked whole
+    # beside "password = ...". Credential-gated, so
+    # "token <- expired session" stays prose.
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token|api[ _-]?key|access[ _-]?key|"
+        r"private[ _-]?key|credentials?)"
+        r"\s*(?:\?\?=|\|\|=|\+=|\?=|\.=|<<-|<-)\s*"
+        + _cred,
+        r"\1=", text)
+    # A quoted label with a bare space value is the same
+    # note paste as the backticked form: "'password'
+    # hunter2secret" leaked whole. Strict gate, so
+    # "'password' reset flow" stays prose.
+    text = re.sub(
+        r"(?i)[\'\"](password|passwd|passphrase|passcode|"
+        r"secret|token|api[ _-]?key|access[ _-]?key|"
+        r"private[ _-]?key|credentials?)[\'\"]\s+"
+        + _cred_strict,
+        r"\1=", text)
+    # A full stop is the same separator typed as a pause
+    # beside the ellipsis: "password. hunter2secret"
+    # leaked whole. Digit-gated, so "password. Reset
+    # flow follows" stays prose.
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token)\.\s+"
+        r"(?=[\"']?\S{0,128}?\d)",
+        r"\1=", text)
+    # The small-form and ratio colons and the defined-as
+    # equals are the same separator in another script:
+    # "password\ufe55hunter2secret" and the \u2236/\ufe66/
+    # \u2254 spellings leaked beside the fullwidth forms.
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token|api[ _-]?key|access[ _-]?key|"
+        r"private[ _-]?key|credentials?)"
+        r"\s*[\ufe55\u2236\ufe66\u2254]\s*"
+        + _cred,
+        r"\1=", text)
+    # The owner between label and colon is the same
+    # paste: "password for admin: hunter2secret" and
+    # "password (admin): ..." leaked whole beside
+    # "admin password: ...". Credential-gated, so the
+    # reset-instructions prose stays readable.
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token|api[ _-]?key|access[ _-]?key|"
+        r"private[ _-]?key|credentials?)"
+        r"(?:\s+(?:for|to)\s+[\w.-]{1,40}"
+        r"|\s*\([\w .-]{1,40}\))\s*[:=]\s*"
+        + _cred,
+        r"\1=", text)
+    # The reversed sentence with no article, label
+    # closing the clause: "hunter2secret is password"
+    # and "hunter2secret (password)" leaked whole beside
+    # the "is my password" form. The clause-end gate
+    # keeps "reset is password policy" prose.
+    if re.search(r"(?i)\b(?:is|was)\b", text):
+        text = re.sub(
+            r"(?i)(?<![^\s\"'`(\[{])[\"'`]?"
+            r"(?=\S{4,256}[\"'`]?\s+(?:is|was)\s+"
+            r"(?:password|passwd|passphrase|passcode|secret|"
+            r"token|api[ _-]?key|access[ _-]?key|"
+            r"private[ _-]?key|credentials?)"
+            r"\s*(?:[.!?,;:]|$))"
+            r"(?=[\"'`]?(?:\S{0,128}?\d|\S{10,}|"
+            r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|"
+            r"\S{0,128}?[a-z]\S{0,128}?[A-Z])))"
+            r"\S+?(?=[\"'`]?\s+(?:is|was)\s+"
+            r"(?:password|passwd|passphrase|passcode|secret|"
+            r"token|api[ _-]?key|access[ _-]?key|"
+            r"private[ _-]?key|credentials?)"
+            r"\s*(?:[.!?,;:]|$))",
+            "[redacted]", text, flags=re.M)
+    if "(" in text:
+        text = re.sub(
+            r"(?i)(?<![^\s\"'`(\[{])[\"'`]?"
+            r"(?=\S{4,256}[\"'`]?\s*\(\s*"
+            r"(?:password|passwd|passphrase|passcode|secret|"
+            r"token|api[ _-]?key|access[ _-]?key|"
+            r"private[ _-]?key|credentials?)\s*\))"
+            r"(?=[\"'`]?(?:\S{0,128}?\d|\S{10,}|"
+            r"(?-i:\S{0,128}?[A-Z]\S{0,128}?[a-z]|"
+            r"\S{0,128}?[a-z]\S{0,128}?[A-Z])))"
+            r"\S+?(?=[\"'`]?\s*\(\s*"
+            r"(?:password|passwd|passphrase|passcode|secret|"
+            r"token|api[ _-]?key|access[ _-]?key|"
+            r"private[ _-]?key|credentials?)\s*\))",
+            "[redacted]", text)
     text = re.sub(
         r"(?i)\bauthorization\s+"
         r"(?!(?:bearer|basic|token|digest|negotiate|"
@@ -2288,7 +2384,7 @@ def redact(text: str) -> str:
         r"secret|password|passwd|credentials?|api-key|"
         r"access-key|subscription-key|cookie)"
         r"(?:-[a-z0-9]+)*)[ \t]*:[^\r\n]*)"
-        r"\r?\n[ \t]+\S+[ \t]*$",
+        r"(?:\r?\n[ \t]+\S+(?:[ \t]+\S+){0,3}[ \t]*$)+",
         r"\1 [redacted]", out)
     # The unindented paste is the same split: the scheme
     # word ends the header line and the token starts the
