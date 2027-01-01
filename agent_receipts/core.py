@@ -1756,9 +1756,13 @@ def record(root: Path, *, title: str, summary: str = "",
             "urls must be a list of http(s) URLs with a host")
     for field, value in (("claims", claims),
                          ("unverified", unverified)):
+        # Invisible-only text passed the strip check, redacted
+        # to blank, and record() wrote a receipt its own
+        # verify() then rejected — the title guard, one field
+        # over. What is checked is what will be written.
         if value is not None and (not isinstance(value, list)
                                   or not all(isinstance(v, str)
-                                             and v.strip()
+                                             and redact(v).strip()
                                              for v in value)):
             raise ValueError(
                 f"{field} must be a list of non-empty strings")
@@ -1766,7 +1770,7 @@ def record(root: Path, *, title: str, summary: str = "",
         if not isinstance(tests, list) or not all(
                 isinstance(t, dict)
                 and isinstance(t.get("command"), str)
-                and t["command"].strip()
+                and redact(t["command"]).strip()
                 and _is_int(t.get("exit_code")) for t in tests):
             raise ValueError(
                 "tests must be a list of {command, exit_code} with an "
