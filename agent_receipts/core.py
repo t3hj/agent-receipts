@@ -44,6 +44,18 @@ _SECRET_PATTERNS = [
     # every config file uses, past a pattern that only knew
     # the long names.
     re.compile(r"(?i)[A-Za-z0-9_-]*[_-](?:pass|pw)\s*[:=]\s*\S+"),
+    # CamelCase key names leaked beside their snake_case
+    # twins: primaryKey=, instrumentationKey= (Azure's
+    # spelling) and adminPass= carried the same credential
+    # as primary_key= and admin_pass=. The capital K/P is
+    # the segment boundary, so monkey=, compass= and
+    # Keynote= stay prose; the all-lowercase spellings of
+    # the named keys are the same names typed flat.
+    re.compile(r"(?i)\b[A-Za-z0-9_-]*"
+               r"(?:(?-i:(?:Key|Pass)(?![a-z]))"
+               r"|instrumentationkey|primarykey|secondarykey"
+               r"|(?:admin|user|db|database|master|root)pass)"
+               r"[A-Za-z0-9]*\s*[:=]\s*\S+"),
     re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
     # Provider tokens whose prefix is the only label they carry:
@@ -448,7 +460,7 @@ _QUOTED_SECRET = re.compile(
     r"""pin|cvv2?|cvc|security[_-]?code|"""
     r"""verification[_-]?code|auth[_-]?code|"""
     r"""set-cookie|passphrase|passcode|totp|"""
-    r"""seed[_-]?phrase|recovery[_-]?phrase|mnemonic)"""
+    r"""seed[_-]?phrase|recovery[_-]?phrase|mnemonic|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
     # An escaped quote inside the value ended the match
     # early and left the rest of the secret in the ledger:
     # {"password": "a\"bsecret"} kept bsecret.
@@ -461,7 +473,7 @@ _ESCAPED_QUOTED_SECRET = re.compile(
     r"""(?i)(\\["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
     r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
-    r"""pin|cvv2?|cvc|passphrase|passcode|totp)"""
+    r"""pin|cvv2?|cvc|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
     r"""[A-Za-z0-9_-]*\\["']\s*(?:=>|[:=])\s*\\["'])"""
     r"""(?:\\\\.|[^"'\\])*(\\["'])""")
 # A two-argument setter carries the label in the first
@@ -475,7 +487,7 @@ _TWO_ARG_SECRET = re.compile(
     r"""setenv)\s*\(\s*(["'])[A-Za-z0-9_-]*"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
     r"""token|password|passwd|pwd|credentials?|auth|session|"""
-    r"""cookie|passphrase|passcode|totp)"""
+    r"""cookie|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
     r"""[A-Za-z0-9_-]*\2\s*,\s*)(["'])(?:\\.|[^"'\\])*\3""")
 # A session cookie is a credential with an unremarkable name: the
 # key=value patterns above never matched sessionid= or csrftoken=.
@@ -500,7 +512,7 @@ _NUMERIC_SECRET = re.compile(
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
     r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"""
-    r"""auth[_-]?code|passphrase|passcode|totp)"""
+    r"""auth[_-]?code|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
     r"""[A-Za-z0-9_-]*["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
 _XML_SECRET = re.compile(
     # Attributes, a namespace prefix and a CDATA body are
@@ -513,7 +525,7 @@ _XML_SECRET = re.compile(
     r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
     r"auth[_-]?code|passphrase|passcode|totp|assertion|"
     r"seed[_-]?phrase|recovery[_-]?phrase|mnemonic|"
-    r"signaturevalue|encryptedassertion)"
+    r"signaturevalue|encryptedassertion|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"
     r"[A-Za-z0-9_-]*)(?:\s[^>]*)?>)"
     r"(?:<!\[CDATA\[.*?\]\]>|[^<]*)"
     r"(</(?:[A-Za-z0-9_-]+:)?\3\s*>)", re.S)
@@ -524,7 +536,7 @@ _XML_VALUE_SECRET = re.compile(
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
     r"""token|password|passwd|pwd|credentials?|signing[_-]?key|"""
     r"""otp|auth|session|cookie|pin|cvv2?|cvc|passphrase|"""
-    r"""passcode|totp)[A-Za-z0-9_-]*\s[^>]*?\bvalue\s*=\s*)"""
+    r"""passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)[A-Za-z0-9_-]*\s[^>]*?\bvalue\s*=\s*)"""
     r"""(?:"[^"]*"|'[^']*')""")
 # PGP says PRIVATE KEY BLOCK, and a truncated paste has no END
 # line at all; both left the key material in the ledger. A
@@ -548,7 +560,7 @@ _PASSPHRASE = re.compile(
 _QUOTED_VALUE = re.compile(
     r"""(?i)([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
-    r"""passphrase|passcode|auth|session|cookie)"""
+    r"""passphrase|passcode|auth|session|cookie|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
     r"""[A-Za-z0-9_-]*\s*(?:=>|[:=])\s*)(["'])[^"']*\2""")
 # Secrets on a command line, recorded verbatim as a test
 # command: --password value, curl -u user:pass, sshpass -p
