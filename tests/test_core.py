@@ -1603,5 +1603,42 @@ class TestBareProviderTokens(unittest.TestCase):
                      "AC" + "0123456789abcdef0123456789abcdef"):
             self.assertEqual(redact(text), text)
 
+class TestSamlSentenceAndAccountToolForms(unittest.TestCase):
+    def test_saml_colon_sentence_and_two_factor_forms_redact(self):
+        # A bare SAMLResponse= field, "my password is: X"
+        # (colon after "is") and the spelled two-factor
+        # code forms leaked beside their covered twins.
+        for text, secret in (
+                ("SAMLResponse=PHNhbWxwOlJlc3BvbnNlPg==",
+                 "PHNhbWxwOlJlc3BvbnNlPg=="),
+                ("my password is: hunter2pass", "hunter2pass"),
+                ("the secret is: abcdef123456", "abcdef123456"),
+                ("two-factor code 123456", "123456"),
+                ("2-factor code: 123456", "123456"),
+                ("two factor authentication code 123456",
+                 "123456")):
+            self.assertNotIn(secret, redact(text), text)
+        self.assertEqual(
+            redact("two-factor authentication is enabled"),
+            "two-factor authentication is enabled")
+
+    def test_account_tool_positional_passwords_redact(self):
+        # net user / useradd positional passwords leaked
+        # beside htpasswd's; a flag, the "*" prompt and
+        # prose after "net user" stay readable.
+        for text, secret in (
+                ("net user admin Hunter2Pass /add",
+                 "Hunter2Pass"),
+                ("useradd -p '$6$salt$hashvalue' admin",
+                 "hashvalue"),
+                ("usermod -p hashedvalue admin",
+                 "hashedvalue")):
+            self.assertNotIn(secret, redact(text), text)
+        for text in ("net user admin /add",
+                     "net user admin *",
+                     "net user accounts are listed"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
