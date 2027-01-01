@@ -2759,6 +2759,39 @@ def _ledger_append(root: Path):
         handle.close()
 
 
+def _nested_too_deeply(line: str, cap: int = 100) -> bool:
+    """True when JSON containers nest past ``cap``.
+
+    Checked iteratively before json.loads: whether the
+    parser itself raises RecursionError, parses the line
+    and leaves hashing to recurse, or crashes depends on
+    the interpreter build and stack depth (a codespace
+    run failed where a local run passed). A receipt
+    record() writes nests about four deep; brackets
+    inside strings do not count.
+    """
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in line:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "{[":
+            depth += 1
+            if depth > cap:
+                return True
+        elif char in "}]":
+            depth = max(0, depth - 1)
+    return False
+
+
 def read_receipts(root: Path) -> list[dict]:
     path = check_ledger_path(root)
     if not path.exists():
@@ -2800,6 +2833,10 @@ def read_receipts(root: Path) -> list[dict]:
             # verified here and failed every strict parser.
             raise ValueError(f"non-JSON constant {name}")
 
+        if _nested_too_deeply(line):
+            raise ValueError(
+                f"{path} line {number}: not valid JSON "
+                f"(nested too deeply)")
         try:
             receipt = json.loads(
                 line, object_pairs_hook=_no_duplicates,
@@ -3190,8 +3227,17 @@ def _chain_problems(receipts: list[dict]) -> list[str]:
             problems.append(f"receipt {i}: index is {r.get('index')}")
         if r.get("prev_hash") != prev:
             problems.append(f"receipt {i}: prev_hash does not match previous receipt")
-        if not _has_surrogate(r) and r.get("hash") != receipt_hash(r):
-            problems.append(f"receipt {i}: hash mismatch (tampered or corrupted)")
+        if not _has_surrogate(r):
+            try:
+                hashed = receipt_hash(r)
+            except RecursionError:
+                problems.append(
+                    f"receipt {i}: nested too deeply to hash")
+            else:
+                if r.get("hash") != hashed:
+                    problems.append(
+                        f"receipt {i}: hash mismatch "
+                        f"(tampered or corrupted)")
         if isinstance(r.get("hash"), str):
             prev = r["hash"]
     return problems
