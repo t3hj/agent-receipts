@@ -764,6 +764,18 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
     and summary/list crashed on the missing fields.
     """
     problems = []
+    # Version 1 is an exact schema: an extra
+    # "approved_by_everyone": true (or a second approver
+    # under another name) verified clean and rode along
+    # for any other reader to believe, while this summary
+    # ignored it. Unknown fields are not proof.
+    known = {"version", "index", "timestamp", "title",
+             "summary", "actor", "approver", "git", "tests",
+             "verified_urls", "claims", "unverified",
+             "prev_hash", "hash"}
+    if set(receipt) - known:
+        bad("unknown fields " + ", ".join(
+            sorted(set(receipt) - known)))
     # A lone surrogate (JSON "\ud800") crashed receipt_hash
     # encoding instead of failing verification: no strict
     # parser or UTF-8 reader can read that receipt back.
@@ -810,6 +822,8 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
                 isinstance(head, str)
                 and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head)):
             bad("git.head")
+        if set(git) - {"head", "changed_files"}:
+            bad("git unknown fields")
         changed = git.get("changed_files")
         if not isinstance(changed, list) or not all(
                 isinstance(item, str) for item in changed):
@@ -821,7 +835,9 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
             isinstance(item, dict)
             and isinstance(item.get("command"), str)
             and item["command"].strip()
-            and _is_int(item.get("exit_code")) for item in tests):
+            and _is_int(item.get("exit_code"))
+            and set(item) <= {"command", "exit_code"}
+            for item in tests):
         bad("tests")
     for field in ("claims", "unverified"):
         value = receipt.get(field)

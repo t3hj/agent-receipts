@@ -804,6 +804,22 @@ class TestVerifiedUrlsAndFences(unittest.TestCase):
         self.assertIn("\\~~~", text)
 
 
+class TestUnknownFields(unittest.TestCase):
+    def test_extra_fields_do_not_verify(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record(root, title="T")
+            path = root / ".agent-receipts" / "receipts.jsonl"
+            receipt = json.loads(path.read_text())
+            receipt["approved_by_everyone"] = True
+            receipt["hash"] = receipt_hash(receipt)
+            path.write_text(json.dumps(receipt) + "\n")
+            ok, problems = verify(root)
+            self.assertFalse(ok)
+            self.assertTrue(
+                any("unknown" in problem for problem in problems))
+
+
 class TestBlankProofFields(unittest.TestCase):
     def test_blank_proof_is_not_proof(self):
         with tempfile.TemporaryDirectory() as tmp:
