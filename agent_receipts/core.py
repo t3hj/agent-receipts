@@ -776,7 +776,11 @@ _CLI_SECRET = re.compile(
     # "api key | hunter2" leaked whole beside the
     # space and colon forms. The credential gate below
     # keeps "password - reset flow" prose.
-    r"(?:\s+|\s*[:=]\s*|\s*[-;|,]\s+|\s*/\s*))"
+    # An ellipsis is the same separator typed as a pause:
+    # "password...hunter2secret" and "password… hunter2"
+    # leaked whole beside the dash form.
+    r"(?:\s+|\s*[:=]\s*|\s*[-;|,]\s+|\s*/\s*"
+    r"|\s*(?:\.{3,}|…)\s*))"
     # "update-password --current-password hunter2": the
     # label ate the flag as its ten-plus-character value
     # and stranded the password. A value starting with
@@ -1555,6 +1559,23 @@ def redact(text: str) -> str:
     # "~~password~~: hunter2" leaked, and
     # "==password== hunter2" redacted an "=" as the
     # value and left the password standing after it.
+    # The colon inside the emphasis is the same label
+    # again: "_password:_ hunter2secret" and
+    # "__api key:__ hunter2secret" leaked whole, because
+    # the fold below wanted the colon after the closing
+    # marker and the underscore killed the word boundary
+    # the passphrase pattern anchors on. Fold only where
+    # the next token looks like a credential, so
+    # "_password:_ reset flow" stays prose.
+    text = re.sub(
+        r"(?i)(\*{1,2}|_{1,2}|~~|==)"
+        r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
+        r"passcode|api[_ -]?key|access[_ -]?key|"
+        r"private[_ -]?key|secret|token|credentials?))"
+        r"([:=])\1(?=\s+(?:\S*\d\S*|\S{10,}|"
+        r"(?-i:\S*[A-Z]\S*[a-z]\S*|\S*[a-z]\S*[A-Z]\S*))"
+        r"(?:\s|$))",
+        lambda m: m.group(2) + m.group(3), text)
     text = re.sub(
         r"(?i)(\*{1,2}|_{1,2}|~~|==)"
         r"([A-Za-z0-9_ -]*(?:password|passwd|passphrase|"
@@ -1562,6 +1583,24 @@ def redact(text: str) -> str:
         r"private[_ -]?key|secret|token|credentials?))"
         r"\1(?=\s*[:=])",
         lambda m: m.group(2), text)
+    # A comparison is the same paste with a second equals:
+    # "password == hunter2secret" redacted the second "="
+    # as the value and left the password standing after
+    # it, and "token != hunter2secret" / "api_key ===
+    # hunter2secret" leaked whole beside the assignment.
+    # Fold the operator to "=" only where the value looks
+    # like a credential, so "token == expired" and
+    # "password >= 8 characters" stay prose.
+    text = re.sub(
+        r"(?i)(?<![A-Za-z0-9_-])([A-Za-z0-9_-]*"
+        r"(?:password|passwd|passphrase|passcode|"
+        r"api[_-]?key|access[_-]?key|private[_-]?key|"
+        r"secret|token|credentials?)"
+        r"[A-Za-z0-9_-]*)\s*(?:===?|!==?|>=|<=|<>|=\s+=)"
+        r"\s*(?=[\"']?\S{4,}(?:\s|$))"
+        r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
+        r"(?-i:\S*[A-Z]\S*[a-z]\S*|\S*[a-z]\S*[A-Z]\S*)))",
+        r"\1 = ", text)
     # The emphasised (or backticked) label with a bare
     # space value is the same paste: "**Password**
     # hunter2secret", "*api key* abc123" and "`token`
@@ -1839,6 +1878,20 @@ def redact(text: str) -> str:
     out = _TWO_ARG_SECRET.sub(r"\1\3[redacted]\3", out)
     out = _NUMERIC_SECRET.sub(r"\1[redacted]", out)
     out = _XML_SECRET.sub(r"\1[redacted]\4", out)
+    # A truncated paste has no closing tag at all:
+    # "<password>hunter2secret" leaked whole beside the
+    # closed element. The credential gate keeps
+    # "<password>field is required" documentation prose.
+    out = re.sub(
+        r"(?i)(<(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_-]*"
+        r"(?:password|passwd|passphrase|passcode|token|"
+        r"secret|api[_-]?key|access[_-]?key|"
+        r"private[_-]?key|credentials?)"
+        r"[A-Za-z0-9_-]*(?:\s[^>]*)?(?<!/)>)"
+        r"(?=[^<\s]*\d|[^<\s]{10,}|"
+        r"(?-i:[^<\s]*[A-Z][^<\s]*[a-z]|"
+        r"[^<\s]*[a-z][^<\s]*[A-Z]))[^<\r\n]+",
+        r"\1[redacted]", out)
     out = _XML_VALUE_SECRET.sub(r"\1[redacted]", out)
     out = _CODE_LABEL.sub(
         lambda m: (m.group(1) or m.group(2) or m.group(3)
