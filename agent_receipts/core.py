@@ -457,7 +457,24 @@ _CLI_SECRET = re.compile(
     r"|(-(?:Password|Passphrase|Token|Secret|ApiKey)"
     r"(?:=|\s+))(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\bConvertTo-SecureString\s+(?:-String\s+)?)"
-    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    # The short-flag password forms every tutorial records:
+    # ssh-keygen -N, zip/unzip -P and 7z -pvalue leaked
+    # beside sshpass -p and mysql -pvalue, as did the
+    # positional passwords of htpasswd and openssl passwd
+    # (which redacted its -6 flag and kept the password).
+    r"|(\bssh-keygen\b[^\r\n]*?\s-N\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:zip|unzip)\b[^\r\n]*?\s-P\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b7z(?:a)?\b[^\r\n]*?\s-p)(?=\S)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bhtpasswd\s+-\w*n\w*\s+\S+\s+)\S+"
+    r"|(\bhtpasswd\s+-\w*b\w*\s+\S+\s+\S+\s+)\S+"
+    r"|(\bopenssl\s+passwd\b"
+    r"(?:\s+(?:-salt\s+\S+|-\w+))*\s+)\S+"
+    r"|(\bansible-vault\s+encrypt_string\s+"
+    r"(?:--\S+(?:\s+\S+)?\s+)*?)\S+")
 
 
 # A labelled one-time code, however it is spaced: the

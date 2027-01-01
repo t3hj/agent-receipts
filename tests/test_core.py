@@ -1322,5 +1322,25 @@ class TestBareWalletKeysAndRecoveryCode(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestCliShortFlagPasswords(unittest.TestCase):
+    def test_short_flag_and_positional_passwords_redact(self):
+        # ssh-keygen -N, zip -P, 7z -pvalue and the htpasswd
+        # / openssl passwd positionals leaked beside the
+        # sshpass and mysql forms already covered.
+        for text in (
+                "ssh-keygen -t ed25519 -N hunter2secret",
+                "zip -P hunter2secret archive.zip file",
+                "unzip -P hunter2secret archive.zip",
+                "7z a -phunter2secret archive.7z",
+                "htpasswd -nb admin hunter2secret",
+                "htpasswd -b .htpasswd admin hunter2secret",
+                "openssl passwd -6 hunter2secret",
+                "openssl passwd -apr1 -salt abc123 hunter2secret",
+                "ansible-vault encrypt_string hunter2secret"):
+            self.assertNotIn("hunter2secret", redact(text), text)
+        for text in ("zip archive.zip file", "openssl version"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
