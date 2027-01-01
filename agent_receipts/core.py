@@ -332,7 +332,7 @@ _CLI_SECRET = re.compile(
     # word left "horse battery" of "correct horse battery".
     # pwd/passwd are the same sentence, and "the password
     # for the database is ..." names its owner first.
-    r"|(\b(?:password|passphrase|pwd|passwd)\s+is\s+)[^\r\n]+"
+    r"|(\b(?:password|passphrase|pwd|passwd)\s+(?:is|was)\s+)[^\r\n]+"
     r"|(\b(?:password|passphrase)\s+(?:for|to)\s+"
     r"[^=\r\n]{1,60}?\s+is\s+)[^\r\n]+"
     r"|(\b(?:pin|otp|cvv2?|cvc|passcode|"
@@ -343,7 +343,7 @@ _CLI_SECRET = re.compile(
     # "mnemonic phrase legal winner thank year" carries
     # no separator at all; four-plus lowercase words after
     # the label is the phrase, not prose about one.
-    r"|(\bmnemonic phrase\s+)"
+    r"|(\b(?:mnemonic|seed|recovery|backup) phrase\s+)"
     r"(?:[a-z]+\s+){3,}[a-z]+(?m:\s*$)"
     # "the secret is ...", "api key is ..." and friends:
     # only the password spelling of the sentence was read.
@@ -378,7 +378,13 @@ _CLI_SECRET = re.compile(
     # A separator is required: with it optional, the
     # "secret" inside SG.SECRETVAL... ate the rest of a
     # SendGrid token before its own pattern could read it.
-    r"encryption[_ -]?key|client[_ -]?secret)"
+    r"encryption[_ -]?key|client[_ -]?secret|"
+    # "wallet seed X", "seed phrase X", "network key X",
+    # "ssh/deploy/licence/activation/product key X" leaked
+    # beside "api key X"; their key=value twins redacted.
+    r"wallet[_ -]?seed|seed[_ -]?phrase|network[_ -]?key|"
+    r"ssh[_ -]?key|deploy[_ -]?key|licen[cs]e[_ -]?key|"
+    r"activation[_ -]?key|product[_ -]?key)"
     r"(?:\s+|\s*[:=]\s*))"
     r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
     r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
@@ -400,7 +406,8 @@ _CLI_SECRET = re.compile(
 # the first under a \S+ match.
 _CODE_LABEL = re.compile(
     r"(?i)\b((?:(?:verification|security|auth|2fa|mfa|login|"
-    r"one[- ]time) code|otp|pin|cvv2?|cvc|passcode)"
+    r"one[- ]time|otp) code|otp|pin(?: number)?|cvv2?|cvc|"
+    r"passcode)"
     # No separator at all ("verification code 123456",
     # "cvv 123") is how the message actually arrives; the
     # digit gate keeps "pin the version" prose. "Your code
@@ -780,7 +787,8 @@ def redact(text: str) -> str:
     out = re.sub(
         r"(?i)(/(?:webhooks?|hooks|magic|reset-password|"
         r"password-reset|reset|verify|verify-email|invite|"
-        r"share|download|confirm|activate)/)"
+        r"share|download|confirm|activate|login|auth|"
+        r"unsubscribe)/)"
         r"[A-Za-z0-9._\-]{12,}",
         r"\1[redacted]", out)
     # Zapier/Make/IFTTT webhook URLs are posting

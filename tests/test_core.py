@@ -1105,5 +1105,34 @@ class TestSpacedCredentialPhrases(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestSpacedSeedAndKeyLabels(unittest.TestCase):
+    def test_seed_key_and_code_spellings_redact(self):
+        for text, leaked in (
+                ("wallet seed abc123secretvalue", "abc123secret"),
+                ("seed phrase abc123secretvalue", "abc123secret"),
+                ("seed phrase legal winner thank year",
+                 "legal winner"),
+                ("network key hunter2secret", "hunter2secret"),
+                ("ssh key abc123secretvalue", "abc123secret"),
+                ("deploy key abc123secretvalue", "abc123secret"),
+                ("license key ABCDE-12345-FGHIJ", "ABCDE-12345"),
+                ("activation key ABCDE12345", "ABCDE12345"),
+                ("product key ABCDE-12345", "ABCDE-12345"),
+                ("otp code 123456", "123456"),
+                ("pin number: 1234", "1234"),
+                ("password was hunter2secret", "hunter2secret"),
+                ("https://example.com/login/abc123secretvalue",
+                 "abc123secret"),
+                ("https://example.com/auth/abc123secretvalue",
+                 "abc123secret"),
+                ("https://example.com/unsubscribe/abc123secretvalue",
+                 "abc123secret")):
+            self.assertNotIn(leaked, redact(text), text)
+        for text in ("seed phrase handling is documented",
+                     "network key rotation is scheduled",
+                     "https://example.com/login"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
