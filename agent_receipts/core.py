@@ -558,9 +558,46 @@ def _redact_payment(text: str) -> str:
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b((?:security[\s_-]*(?:question[\s_-]*)?answer"
-        r"|mother'?s[\s_-]*maiden[\s_-]*name|maiden[\s_-]*name)"
+        r"|mother'?s[\s_-]*maiden[\s_-]*name|maiden[\s_-]*name"
+        # A memorable word/date is the same bank credential
+        # as a security answer, and "mother maiden name"
+        # without the possessive leaked beside it.
+        r"|mother[\s_-]*maiden[\s_-]*name"
+        r"|memorable[\s_-]*(?:word|date|answer))"
         r"\s*[:=#]\s*)[^\r\n]+",
         r"\1[redacted]", out)
+    # Tax and licence identifiers beside the UTR/driving
+    # licence forms: tax_id=, taxpayer id, the US "driver
+    # license" spelling and acct/a/c account labels all
+    # leaked verbatim. Label-gated, so order ids stay.
+    out = re.sub(
+        r"(?i)\b((?:tax[\s_-]*(?:id|number|no\.?)|taxpayer"
+        r"[\s_-]*(?:id|number)|driver[\s_-]*licen[cs]e"
+        r"[\s_-]*(?:number|no\.?)|acct[\s_-]*(?:number|no\.?)"
+        r"|a/c[\s_-]*(?:number|no\.?)"
+        r"|licen[cs]e[\s_-]*(?:number|no\.?)"
+        r")\s*[:=#]?\s*)[A-Za-z0-9][A-Za-z0-9-]{5,17}\b",
+        r"\1[redacted]", out)
+    # A labelled home address and postcode are identity
+    # data; a digit must start the address so "address:
+    # the issue" prose stays readable.
+    out = re.sub(
+        r"(?i)\b((?:home[\s_-]*)?address\s*[:=#]\s*)"
+        r"\d[^\r\n]+",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b((?:postcode|post[\s_-]*code|zip[\s_-]*code)"
+        r"\s*[:=#]?\s*)"
+        r"(?:[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d[A-Za-z]{2}"
+        r"|\d{5}(?:-\d{4})?)\b",
+        r"\1[redacted]", out)
+    # A bare UK mobile is personal data with a distinctive
+    # shape: 07xxx, +44 7xxx and 0044 forms leaked beside
+    # the labelled phone number.
+    out = re.sub(
+        r"\b(?:\+44\s?|0044\s?|\(?0)7\d{3}\)?"
+        r"[ -]?\d{3}[ -]?\d{3}\b",
+        "[redacted]", out)
     return out
 
 

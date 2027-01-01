@@ -1134,5 +1134,27 @@ class TestSpacedSeedAndKeyLabels(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestTaxLicenceAndMobileIdentity(unittest.TestCase):
+    def test_labelled_identity_and_bare_mobile_redact(self):
+        for text, leaked in (
+                ("tax_id=1234567890", "1234567890"),
+                ("taxpayer id: 1234567890", "1234567890"),
+                ("driver license number: D1234567", "D1234567"),
+                ("licence number: ABC123456", "ABC123456"),
+                ("acct no 12345678", "12345678"),
+                ("a/c no: 12345678", "12345678"),
+                ("memorable word: Fluffy", "Fluffy"),
+                ("mother maiden name: Smith", "Smith"),
+                ("home address: 84 Example Gardens", "84 Example"),
+                ("postcode: HA7 2QL", "HA7"),
+                ("call 07123 456789", "07123"),
+                ("call +44 7123 456789", "7123"),
+                ("call 0044 7123 456789", "7123")):
+            self.assertNotIn(leaked, redact(text), text)
+        for text in ("order 12345678 shipped",
+                     "address: the issue is documented"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
