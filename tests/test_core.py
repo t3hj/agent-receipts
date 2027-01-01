@@ -1786,6 +1786,25 @@ class TestCliFlagAndBareCodeForms(unittest.TestCase):
                 self.assertTrue(any("expected head" in p
                                     for p in problems))
 
+    def test_bare_scheme_credentials_redact(self):
+        # A Basic value whose base64 holds no literal digit
+        # leaked whole beside the digit-carrying spelling,
+        # and bare Negotiate/NTLM tokens had no pattern at
+        # all; the prose forms stay readable.
+        for text, secret in (
+                ("Basic dXNlcjpoaHVudGVyMg==",
+                 "dXNlcjpoaHVudGVyMg"),
+                ("Negotiate YIIabcdefghijklmnop",
+                 "YIIabcdefghijklmnop"),
+                ("NTLM TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAA"
+                 "AAAAAAAAAAGAbEdAAAADw==", "TlRMTVNTUAAB")):
+            self.assertNotIn(secret, redact(text), text)
+        for text in ("Basic authentication is on",
+                     "Basic Authentication header",
+                     "Negotiate authentication terms first",
+                     "NTLM authentication is enabled"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
