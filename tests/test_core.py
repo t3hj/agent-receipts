@@ -2665,5 +2665,33 @@ class TestRound73Redaction(unittest.TestCase):
             self.assertEqual(redact(prose), prose, prose)
 
 
+class TestRound74Redaction(unittest.TestCase):
+    def test_comma_bullet_and_parenthetical_secrets(self):
+        # The comma, minus-sign, bullet and middot
+        # separators, the parenthetical reversed form
+        # and the spaced fullwidth separator all leaked
+        # whole beside their covered twins.
+        secret = "hunter2secret"
+        for text in ("password," + secret,
+                     "password, " + secret,
+                     "token," + secret,
+                     "password \u2212 " + secret,
+                     "password\u2212" + secret,
+                     "token \u2022 " + secret,
+                     "secret \u00b7 " + secret,
+                     secret + " (my password)",
+                     secret + " (the api key)",
+                     "password \uff1a " + secret,
+                     "password \uff1d " + secret):
+            self.assertNotIn(secret, redact(text), text)
+        for prose in (
+                "password, token rotation and secret sharing",
+                "security (my password policy)",
+                "password policy, token expiry",
+                "the token \u2022 rotation schedule",
+                "secret \u00b7 santa list"):
+            self.assertEqual(redact(prose), prose, prose)
+
+
 if __name__ == "__main__":
     unittest.main()
