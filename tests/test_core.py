@@ -1833,6 +1833,24 @@ class TestCliFlagAndBareCodeForms(unittest.TestCase):
                      "bypass=1"):
             self.assertEqual(redact(text), text)
 
+    def test_mkpasswd_chpasswd_and_crypt_hashes_redact(self):
+        for text, secret in (
+                ("mkpasswd -m sha-512 hunter2", "hunter2"),
+                ("echo 'admin:hunter2' | chpasswd",
+                 "hunter2"),
+                ("chpasswd <<< 'admin:hunter2'", "hunter2"),
+                ("hash $6$saltstring$stuvwxyzABCDEFGHIJKL"
+                 "MNOPQRSTUVWXYZ0123456789abcd",
+                 "stuvwxyzABC"),
+                ("hash $y$j9T$saltsaltsalt$stuvwxyzABCDE"
+                 "FGHIJKLMNOPQRSTUVWXYZ0123",
+                 "stuvwxyzABC")):
+            self.assertNotIn(secret, redact(text), text)
+        for text in ("admin:hunter2 was the login",
+                     "meeting at 10:30 tomorrow",
+                     "$6 is the price"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
