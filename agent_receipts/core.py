@@ -77,8 +77,27 @@ _SECRET_PATTERNS = [
                r"ssh[_-]?key|auth[_-]?key|server[_-]?key|"
                r"psk|wpa[_-]?psk|code[_-]?verifier|"
                r"remember[_-]?me|webhook[_-]?url|"
-               r"magic[_-]?link)"
+               r"magic[_-]?link|"
+               # Product/serial/subscription keys, the
+               # access/door/alarm/unlock/reset codes and a
+               # kubeconfig client-key-data are credentials
+               # under those names; sort_key and promo_code
+               # stay prose.
+               r"product[_-]?key|serial[_-]?key|"
+               r"subscription[_-]?key|registration[_-]?key|"
+               r"access[_-]?code|door[_-]?code|alarm[_-]?code|"
+               r"unlock[_-]?code|reset[_-]?code|"
+               r"confirmation[_-]?code|activation[_-]?code|"
+               r"licen[cs]e[_-]?code|invite[_-]?code|"
+               r"wallet[_-]?seed|otp[_-]?seed|mfa[_-]?seed|"
+               r"client[_-]?key[_-]?data)"
                r"\s*[:=]\s*\S+"),
+    # A seed/recovery/backup phrase is several words: the
+    # key=value shape took only the first and left the rest
+    # of the phrase that empties the wallet.
+    re.compile(r"(?i)\b(?:seed[_ -]?phrase|recovery[_ -]?phrase|"
+               r"backup[_ -]?phrase|mnemonic)"
+               r"\s*[:=]\s*[^\r\n]+"),
     # A card PIN/CVV and the one-time codes are credentials
     # with short names: pin=, cvv=, security_code=,
     # verification_code=, 2fa_code= and auth_code= all
@@ -183,7 +202,8 @@ _QUOTED_SECRET = re.compile(
     r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|"""
     r"""verification[_-]?code|auth[_-]?code|"""
-    r"""set-cookie|passphrase|passcode|totp)"""
+    r"""set-cookie|passphrase|passcode|totp|"""
+    r"""seed[_-]?phrase|recovery[_-]?phrase|mnemonic)"""
     # An escaped quote inside the value ended the match
     # early and left the rest of the secret in the ledger:
     # {"password": "a\"bsecret"} kept bsecret.
@@ -214,6 +234,7 @@ _XML_SECRET = re.compile(
     r"credentials?|signing[_-]?key|otp|auth|session|cookie|"
     r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
     r"auth[_-]?code|passphrase|passcode|totp|assertion|"
+    r"seed[_-]?phrase|recovery[_-]?phrase|mnemonic|"
     r"signaturevalue|encryptedassertion)"
     r"[A-Za-z0-9_-]*)(?:\s[^>]*)?>)"
     r"(?:<!\[CDATA\[.*?\]\]>|[^<]*)"
@@ -620,6 +641,13 @@ def redact(text: str) -> str:
         r"[ \t]*\r?\n)"
         r"([ \t]+)([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)",
         _block_scalar, text)
+    # A secret key as a byte array (Solana-style) is spaced
+    # after every comma: the key=value shape took "[12," and
+    # left the remaining 63 bytes in the ledger.
+    text = re.sub(
+        r"(?i)(\b[A-Za-z0-9_-]*(?:secret|private|seed|mnemonic)"
+        r"[A-Za-z0-9_-]*\s*[:=]\s*)\[[0-9,\s]+\]",
+        r"\1[redacted]", text)
     out = _redact_password_inputs(text)
     out = _BRACKET_SECRET.sub(r"\1[redacted]", out)
     out = _DIGEST_RESPONSE.sub(r"\1[redacted]", out)

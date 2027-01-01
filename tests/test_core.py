@@ -968,5 +968,32 @@ class TestPaymentAndPathSecrets(unittest.TestCase):
         self.assertEqual(redact(text), text)
 
 
+class TestSeedPhraseAndCodeNames(unittest.TestCase):
+    def test_seed_phrase_and_code_names_redact(self):
+        for text, leaked in (
+                ("seed_phrase=legal winner thank year wave",
+                 "winner"),
+                ("recovery_phrase=legal winner thank year",
+                 "winner"),
+                ('{"seed_phrase": "legal winner thank year"}',
+                 "winner"),
+                ("<seed_phrase>legal winner</seed_phrase>",
+                 "winner"),
+                ("product_key=XXXX-1111-2222", "XXXX"),
+                ("subscription_key=abcDEF123456", "abcDEF"),
+                ("access_code=482913", "482913"),
+                ("door_code=4829", "4829"),
+                ("client-key-data: LS0tLS1CRUdJTiBQUklWQVRF",
+                 "LS0t"),
+                ("secret_key: [12, 34, 56, 78, 90]", "34"),
+                ("otp_seed=JBSWY3DPEHPK3PXP", "JBSW")):
+            self.assertNotIn(leaked, redact(text), text)
+
+    def test_promo_and_schema_names_stay_prose(self):
+        for text in ("promo_code=SAVE20", "country_code=GB",
+                     "sort_key=name", "status_code=200"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
