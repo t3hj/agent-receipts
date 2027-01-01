@@ -65,6 +65,7 @@ OK: 1 receipt(s), chain intact
 ```markdown
 ### Receipt #0: Agent Receipts MVP
 
+- Recorded: 2026-12-18T21:41:15.253486+00:00 by agent
 - Head commit: `b0646f72810a`
 - Test `python3 -m unittest discover -s tests`: passed
 - Claim: Tampering breaks verification

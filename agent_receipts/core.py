@@ -3412,6 +3412,13 @@ def markdown_summary(receipt: dict) -> str:
              f"{_flat(receipt.get('title', 'untitled'))}", ""]
     if receipt.get("summary"):
         lines += [_flat(receipt["summary"]), ""]
+    # The summary is what a reviewer reads in a pull request
+    # or job summary, and it carried no date or actor: a
+    # months-old receipt presented as the latest proof with
+    # nothing saying when, or by whom, it was recorded.
+    recorded = _flat(receipt.get("timestamp", "")) or "an unknown time"
+    actor = _flat(receipt.get("actor", "")) or "an unknown actor"
+    lines.append(f"- Recorded: {recorded} by {actor}")
     git = receipt.get("git")
     if not isinstance(git, dict):
         git = {}
