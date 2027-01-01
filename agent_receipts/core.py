@@ -938,6 +938,18 @@ def _flat(text: str) -> str:
     flat = " ".join(cleaned.split()).replace("`", "'")
     for char in "\\[]<>":
         flat = flat.replace(char, "\\" + char)
+    # Flattened onto its own line, a summary starting with
+    # "# Approved by everyone" rendered as a heading in the
+    # proof a reviewer reads, and "- item" / "1. item" as a
+    # list the receipt never made. Escape the opener.
+    if re.match(r"#{1,6}(?:\s|$)", flat):
+        flat = "\\" + flat
+    elif re.match(r"[-+*]\s", flat):
+        flat = "\\" + flat
+    else:
+        flat = re.sub(r"^(\d+)([.)])(\s)", r"\1\\\2\3", flat)
+    if re.fullmatch(r"=+|-{3,}|\*{3,}|_{3,}", flat):
+        flat = "\\" + flat
     return flat
 
 

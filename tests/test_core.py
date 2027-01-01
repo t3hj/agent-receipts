@@ -755,6 +755,17 @@ class TestBlockScalarAndEscapedKeys(unittest.TestCase):
         self.assertEqual(redact("pin the version 1.2.3"),
                          "pin the version 1.2.3")
 
+class TestSummaryStructure(unittest.TestCase):
+    def test_summary_cannot_forge_a_heading_or_list(self):
+        for summary in ("# Approved by everyone",
+                        "- Approved by everyone",
+                        "1. Approved by everyone", "---"):
+            text = markdown_summary(
+                {"index": 0, "title": "T", "summary": summary,
+                 "hash": "a" * 64})
+            self.assertNotIn("\n" + summary + "\n", text)
+            self.assertIn("\\" + summary[0], text)
+
 
 if __name__ == "__main__":
     unittest.main()
