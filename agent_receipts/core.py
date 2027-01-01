@@ -1826,7 +1826,23 @@ def check_ledger_path(root: Path) -> Path:
     broken symlink created it. The ledger lives in the repo
     or it does not live at all."""
     path = ledger_path(root)
-    root_resolved = Path(root).resolve()
+    # A missing root was created whole, directories and
+    # all: recording into a mistyped path silently started
+    # a new ledger there instead of failing. A root that
+    # is a file raised NotADirectoryError past every
+    # ValueError handler, and a symlink loop at the ledger
+    # path raised RuntimeError the same way — a checked-out
+    # repo can carry either.
+    if not Path(root).is_dir():
+        raise ValueError(
+            f"refusing to use a ledger root that is not an "
+            f"existing directory: {root}")
+    try:
+        root_resolved = Path(root).resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(
+            f"refusing to use a ledger path that does not "
+            f"resolve: {path}") from exc
     # Inside the repository is not safe enough: a ledger
     # symlink to an empty in-repo file (a workflow, a config)
     # passed the outside check and recording appended receipt
@@ -1836,7 +1852,14 @@ def check_ledger_path(root: Path) -> Path:
     expected = (root_resolved / LEDGER_DIR,
                 root_resolved / LEDGER_DIR / LEDGER_FILE)
     for candidate, want in zip((path.parent, path), expected):
-        if candidate.is_symlink() and candidate.resolve() != want:
+        try:
+            resolved = candidate.resolve() \
+                if candidate.is_symlink() else None
+        except (OSError, RuntimeError) as exc:
+            raise ValueError(
+                f"refusing to use a ledger symlink that "
+                f"does not resolve: {candidate}") from exc
+        if resolved is not None and resolved != want:
             raise ValueError(
                 f"refusing to use a ledger symlink that "
                 f"points elsewhere: {candidate}")
@@ -1873,7 +1896,29 @@ def _ledger_append(root: Path):
     working tree or the changed-files list."""
     path = check_ledger_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle = path.open("a+b")
+    # The check above and the open are two moments: a
+    # symlink swapped in between was followed, and the
+    # append landed in whatever it pointed at. Refuse a
+    # symlinked ledger at open time too, and recheck the
+    # opened file is the regular, singly-linked file the
+    # check approved.
+    flags = os.O_RDWR | os.O_CREAT | os.O_APPEND
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags, 0o666)
+    except OSError as exc:
+        raise ValueError(
+            f"refusing to open the ledger: {path} "
+            f"({exc.strerror or exc})") from exc
+    import stat as _stat
+
+    info = os.fstat(fd)
+    if not _stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        os.close(fd)
+        raise ValueError(
+            f"refusing to use a ledger that is not a "
+            f"regular, singly-linked file: {path}")
+    handle = os.fdopen(fd, "a+b")
     try:
         try:
             import fcntl
@@ -2105,8 +2150,18 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
         if set(git) - {"head", "changed_files"}:
             bad("git unknown fields")
         changed = git.get("changed_files")
+        # git_info only ever writes sorted relative paths.
+        # An absolute path (a home directory, a key file),
+        # a ../ escape or a duplicated entry verified clean
+        # in a hand-built receipt and rode into the ledger
+        # as if git had reported it.
         if not isinstance(changed, list) or not all(
-                isinstance(item, str) for item in changed):
+                isinstance(item, str) and item
+                and not item.startswith(("/", "~"))
+                and not re.match(r"[A-Za-z]:[\\/]", item)
+                and ".." not in item.split("/")
+                for item in changed) \
+                or len(set(changed)) != len(changed):
             bad("git.changed_files")
     tests = receipt.get("tests")
     # A blank command "passed" and a blank URL was "verified
@@ -2161,7 +2216,33 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
 def _chain_problems(receipts: list[dict]) -> list[str]:
     problems: list[str] = []
     prev = GENESIS
+    prev_time = None
+    now = datetime.now(timezone.utc)
     for i, r in enumerate(receipts):
+        # A receipt backdated years before its predecessor,
+        # or dated years in the future, verified clean once
+        # rehashed: the chain proved order but the times
+        # claimed a history that never happened. A day of
+        # slack covers clock skew between machines sharing
+        # a ledger; more than that is a rewritten time.
+        stamp = r.get("timestamp")
+        if isinstance(stamp, str):
+            try:
+                moment = datetime.fromisoformat(
+                    stamp.replace("Z", "+00:00"))
+            except ValueError:
+                moment = None
+            if moment is not None and moment.tzinfo is not None:
+                if (moment - now).days > 1:
+                    problems.append(
+                        f"receipt {i}: timestamp is in the "
+                        f"future")
+                if prev_time is not None and \
+                        (prev_time - moment).days > 1:
+                    problems.append(
+                        f"receipt {i}: timestamp goes "
+                        f"backwards")
+                prev_time = moment
         problems.extend(_shape_problems(r, i))
         if r.get("index") != i:
             problems.append(f"receipt {i}: index is {r.get('index')}")
