@@ -130,7 +130,15 @@ _SECRET_PATTERNS = [
                r"id_(?:rsa|dsa|ecdsa|ed25519)|"
                r"storepass|keypass|keystore[_-]?password|"
                r"truststore[_-]?password|"
-               r"service[_-]?account[_-]?key)"
+               r"service[_-]?account[_-]?key|"
+               # The key that signs or decrypts under its
+               # own name: gpg_key=, pgp_key=, rsa_key=,
+               # tls_key=, ssl_key= and cert_key= /
+               # certificate_key= leaked whole beside the
+               # redacted ssh_key=; public_key, sort_key
+               # and cache_key stay prose.
+               r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate)"
+               r"[_-]?key)"
                # (?!=): a comparison's second equals is
                # not the value (see the fold in redact()).
                r"\s*[:=]\s*(?!=)\S+"),
@@ -725,6 +733,7 @@ _CLI_SECRET = re.compile(
     # only the password spelling of the sentence was read.
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
     r"private[_ -]?key|signing[_ -]?key|passphrase|"
+    r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate)[_ -]?key|"
     r"client[_ -]?secret)\s+"
     r"(?:is|set to|changed to|reset to)\s*:?\s+)[^\r\n]+"
     # The other tenses are the same sentence: "password
@@ -807,6 +816,7 @@ _CLI_SECRET = re.compile(
     # beside "api key X"; their key=value twins redacted.
     r"wallet[_ -]?seed|seed[_ -]?phrase|network[_ -]?key|"
     r"ssh[_ -]?key|deploy[_ -]?key|licen[cs]e[_ -]?key|"
+    r"(?:gpg|pgp|rsa|tls|ssl|cert|certificate)[_ -]?key|"
     r"activation[_ -]?key|product[_ -]?key|"
     # "recovery key ABCD-EFGH", "master key ...",
     # "db pass hunter2", "credentials hunter2" and
