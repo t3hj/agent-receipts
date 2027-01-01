@@ -368,8 +368,15 @@ _SECRET_PATTERNS = [
                r"[A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bapi-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
                r"[0-9a-f]{4}-[0-9a-f]{12}\b"),
+    # The vault header alone redacted and the hex
+    # ciphertext body under it was written to the
+    # ledger whole, line after line. The body is part
+    # of the same blob: hex-only lines under the
+    # header go with it, and the prose after stays.
     re.compile(r"\$ANSIBLE_VAULT;[0-9.]+;AES256"
-               r"(?:;[A-Za-z0-9_\-]+)?"),
+               r"(?:;[A-Za-z0-9_\-]+)?"
+               r"(?:\r?\n[ \t]*[0-9a-fA-F]{32,}[ \t]*"
+               r"(?:\r?\n[ \t]*[0-9a-fA-F]{2,}[ \t]*)*)?"),
     # A Fly.io macaroon carries its scheme as the label:
     # "FlyV1 fm1_..." leaked both halves.
     re.compile(r"\bFlyV1\s+[A-Za-z0-9_\-]{8,}\b"),
