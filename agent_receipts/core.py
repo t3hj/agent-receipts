@@ -129,8 +129,14 @@ _SECRET_PATTERNS = [
     # posting credential as the /services/ form, and a Teams
     # incoming-webhook URL is a credential in path form too.
     re.compile(r"https://hooks\.slack\.com/\S+"),
-    re.compile(r"https://(?:discord\.com|discordapp\.com)"
-               r"/api/webhooks/\S+"),
+    # The canary/ptb Discord hosts and the versioned
+    # /api/v10/webhooks/ path are the same posting
+    # credential, and a Telegram bot API URL carries the
+    # bot token behind "bot", where the bare-token
+    # pattern's word boundary cannot see it.
+    re.compile(r"https://(?:[a-z]+\.)?(?:discord\.com|"
+               r"discordapp\.com)/api/(?:v\d+/)?webhooks/\S+"),
+    re.compile(r"https://api\.telegram\.org/bot\S+"),
     re.compile(r"https://[A-Za-z0-9.-]*\.webhook\.office\.com/\S+"),
     re.compile(r"https://outlook\.office\.com/webhook/\S+"),
     # AKIA is the long-lived AWS key id; ASIA (temporary),

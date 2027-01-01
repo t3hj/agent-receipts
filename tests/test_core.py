@@ -1443,5 +1443,22 @@ class TestBareProviderTokens(unittest.TestCase):
                      "keyboard shortcuts are documented"):
             self.assertEqual(redact(text), text)
 
+    def test_webhook_url_variants_redact(self):
+        # Discord's canary/ptb hosts, the versioned
+        # webhook path and a Telegram bot API URL all
+        # leaked whole beside the plain webhook forms.
+        for text in (
+                "hook https://canary.discord.com/api/webhooks/"
+                "123456/abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook https://ptb.discord.com/api/v10/webhooks/"
+                "123456/abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook https://discord.com/api/v10/webhooks/"
+                "123456/abcdefghijklmnopqrstuvwxyz0123456789",
+                "bot https://api.telegram.org/bot123456789:"
+                "AAEabcdefghijklmnopqrstuvwxyz1234567/sendMessage"):
+            self.assertNotIn(text.split()[-1], redact(text), text)
+        text = "channel https://discord.com/channels/123/456"
+        self.assertEqual(redact(text), text)
+
 if __name__ == "__main__":
     unittest.main()
