@@ -184,6 +184,14 @@ _SECRET_PATTERNS = [
     re.compile(r"\bfc-[0-9a-f]{32}\b"),
     # An extended private key is the whole wallet tree.
     re.compile(r"\bxprv[1-9A-HJ-NP-Za-km-z]{50,}\b"),
+    # A bare Bitcoin WIF key or Solana secret key has no
+    # label and no prefix: both were written to the ledger
+    # whole beside the xprv form. The shapes are distinctive
+    # (51-52 base58 starting 5/K/L; 87-88 base58), unlike a
+    # bare 64-hex Ethereum key, which is also a transaction
+    # hash shape and is only redacted under its label.
+    re.compile(r"\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\b"),
+    re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{87,88}\b"),
 ]
 # Any scheme, not just http: a database or queue connection string
 # (postgres://user:pass@host, redis://:pass@host) carries the same
@@ -404,7 +412,11 @@ _CLI_SECRET = re.compile(
     r"|(\b(?:snmp community|community string)"
     r"\s*(?:is\s+|[:=]\s*))\S+"
     r"|(\b(?:backup|recovery) codes?\s*"
-    r"(?:is|are|[:=]|(?=\d))\s*)[^\r\n]+"
+    # "recovery code ABCD-EFGH-IJKL" has no separator and
+    # does not start with a digit: the hyphen-group shape
+    # is the code, while "recovery code review" stays prose.
+    r"(?:is|are|[:=]|(?=\d)|"
+    r"(?=[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+))\s*)[^\r\n]+"
     # A label and its value, space separated, is how the
     # secret is pasted from a note: "password hunter2",
     # "token abc123...", "api key abc123..." all leaked
@@ -413,7 +425,9 @@ _CLI_SECRET = re.compile(
     # characters) so "password reset", "token counter"
     # and "secret santa" stay prose.
     r"|(\b(?:password|passwd|passphrase|pwd|token|secret|"
-    r"api[_ -]?key|access[_ -]?key|private[_ -]?key|"
+    # "privkey 0x..." is the label every wallet tool uses;
+    # only the spelled-out private key form was read.
+    r"api[_ -]?key|access[_ -]?key|private[_ -]?key|privkey|"
     # "secret key X", "session cookie X", "private seed X"
     # and "WPA key: X" leaked beside "api key X"; the
     # credential-look gate below keeps "secret key

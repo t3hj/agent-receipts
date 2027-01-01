@@ -1303,5 +1303,24 @@ class TestBareMnemonicAndSeed(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestBareWalletKeysAndRecoveryCode(unittest.TestCase):
+    def test_wallet_keys_redact_and_hashes_stay(self):
+        # Bare WIF/Solana keys and a labelled privkey were
+        # written whole; a bare 0x hash is a transaction
+        # reference, not a key, and stays.
+        for text in (
+                "wif 5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ",
+                "wif KwdMAjGmerYanjeui5SHS7JkmpZvVipYvB2LJGU1ZxJwYvP98617",
+                "solana 5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQU",
+                "eth privkey 0x4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d",
+                "recovery code ABCD-EFGH-IJKL-MNOP"):
+            self.assertIn("[redacted]", redact(text), text)
+            self.assertNotIn(text.split()[-1], redact(text), text)
+        for text in (
+                "tx 0x4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d confirmed",
+                "recovery code review is done"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
