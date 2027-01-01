@@ -62,6 +62,18 @@ def _main(argv: list[str] | None = None) -> int:
         path = check_ledger_path(root)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch(exist_ok=True)
+        # Init over an existing ledger that no longer
+        # verifies still printed "ready": the next record
+        # then refused and verify failed, so the ready
+        # was a claim nothing had checked. An empty
+        # ledger is ready to record into; a non-empty
+        # one is ready only if its chain is intact.
+        if path.stat().st_size and read_receipts(root):
+            ok, problems = verify(root)
+            if not ok:
+                for problem in problems:
+                    print(f"FAIL: {problem}", file=sys.stderr)
+                return 1
         print(f"Ledger ready at {path}")
         return 0
 
