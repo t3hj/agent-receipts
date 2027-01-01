@@ -3245,6 +3245,19 @@ class TestBech32SecretKeys(unittest.TestCase):
                        "npub1" + "q" * 58):
             self.assertEqual(redact(public), public)
 
+    def test_extended_private_key_prefixes_redact(self):
+        # yprv/zprv and the testnet, multisig, Litecoin and
+        # Dogecoin prefixes are the same wallet tree as xprv
+        # and leaked whole beside it. The public twins stay.
+        for prefix in ("xprv", "yprv", "zprv", "Yprv", "Zprv",
+                       "tprv", "uprv", "vprv", "Ltpv", "Mtpv",
+                       "dgpv"):
+            sample = prefix + "A" * 107
+            self.assertNotIn(sample, redact(sample), prefix)
+        for prefix in ("xpub", "zpub"):
+            public = prefix + "A" * 107
+            self.assertEqual(redact(public), public)
+
 
 if __name__ == "__main__":
     unittest.main()
