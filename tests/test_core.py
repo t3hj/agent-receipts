@@ -2936,5 +2936,31 @@ class TestRound77Redaction(unittest.TestCase):
             self.assertTrue(verify(root)[0])
 
 
+    def test_dotted_and_unicode_dash_compound_labels(self):
+        for text in ("api\u2011key: hunter2secret",
+                     "api.key: hunter2secret",
+                     "private/key: hunter2secret",
+                     "password\uff5chunter2secret"):
+            self.assertNotIn("hunter2secret",
+                             redact(text), text)
+        prose = "the api.key file is documented"
+        self.assertEqual(redact(prose), prose)
+
+    def test_verified_url_impossible_hosts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for url in ("https://999.999.999.999/x",
+                        "https://1.2.3.4.5/x",
+                        "https://example.com:0/x",
+                        "https://[v1.fe]/x"):
+                with self.assertRaises(ValueError, msg=url):
+                    record(root, title="t", urls=[url])
+            receipt = record(
+                root, title="t",
+                urls=["https://192.168.1.1/x",
+                      "https://v1.example.com/x"])
+            self.assertEqual(len(receipt["verified_urls"]), 2)
+            self.assertTrue(verify(root)[0])
+
 if __name__ == "__main__":
     unittest.main()
