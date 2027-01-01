@@ -844,6 +844,39 @@ _CLI_SECRET = re.compile(
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\b(?:pass|gopass)\s+insert\b"
     r"(?:\s+-\w+)*\s+(?!-)\S+\s+)(?![-<])\S+"
+    # The next positional/short-flag family leaked whole:
+    # poetry's pypi-token/http-basic config setters (the
+    # yarn/npm/pnpm setters were read, poetry's was not),
+    # choco apikey --key beside gem push --key, rclone's
+    # obscure argument and config-create secret pairs,
+    # smbpasswd's user-plus-password positional, a dotted
+    # firebase functions:config:set key, az keyvault's
+    # --value, mqtt's -P beside mosquitto's, the LDAP
+    # clients' -w bind password, SNMP's -A/-X passphrases
+    # and -c community string, and ipmitool's -P.
+    r"|(\bpoetry\s+config\s+pypi-token\.\S+\s+)(?!-)\S+"
+    r"|(\bpoetry\s+config\s+http-basic\.\S+\s+\S+\s+)(?!-)\S+"
+    r"|(\bchoco\s+apikey\b[^\r\n]*?--key(?:=|\s+))\S+"
+    r"|(\brclone\s+obscure\s+)(?!-)\S+"
+    r"|(\brclone\s+config\s+(?:create|update)\b[^\r\n]*?"
+    r"\b\w*(?:secret|password|passwd|token)\w*\s+)(?!-)\S+"
+    r"|(\bsmbpasswd\s+(?:-\w+\s+)?(?!-)\S+\s+)(?![-<])\S+"
+    r"|(\b[\w-]+\.(?:key|token|secret|password|passwd|"
+    r"api_key)=)\S+"
+    r"|(\baz\s+keyvault\s+secret\s+set\b[^\r\n]*?"
+    r"--value(?:=|\s+))(?!@-)\S+"
+    r"|(\bmqtt\s+(?:pub|sub)\b[^\r\n]*?\s(?-i:-P)\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bldap(?:search|modify|add|delete|whoami|compare|"
+    r"modrdn|passwd)\b[^\r\n]*?\s(?-i:-w)\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bldappasswd\b[^\r\n]*?\s(?-i:-[sa])\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bsnmp(?:walk|get|getnext|bulkget|set|table|delta)\b"
+    r"[^\r\n]*?\s-(?-i:[AXc])\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bipmitool\b[^\r\n]*?\s(?-i:-P)\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     # A password fed on stdin is the echo/printf argument
     # itself: "echo hunter2 | sudo -S ls", the printf
     # spelling, passwd --stdin, gh --with-token, pass
@@ -868,6 +901,11 @@ _CLI_SECRET = re.compile(
     r"|wrangler\s+secret\s+put\b"
     r"|firebase\s+functions:secrets:set\b"
     r"|fly(?:ctl)?\s+secrets\s+(?:import|set)\b"
+    # gcloud secrets --data-file=- and az keyvault
+    # --value @- read the secret on stdin the same way.
+    r"|gcloud\s+secrets\s+(?:create|versions\s+add)\b"
+    r"[^\r\n]*?--data-file=-(?![\w-])"
+    r"|az\s+keyvault\s+secret\s+set\b[^\r\n]*?--value\s+@-"
     r"|vercel\s+env\s+add\b))"
     # The here-string spelling of the same stdin feed:
     # only sudo -S was read, so a registry login, pass
@@ -880,10 +918,26 @@ _CLI_SECRET = re.compile(
     r"|(?:pass|gopass)\s+insert\b"
     r"|wrangler\s+secret\s+put\b"
     r"|firebase\s+functions:secrets:set\b"
+    r"|gcloud\s+secrets\s+(?:create|versions\s+add)\b"
+    r"[^\r\n]*?--data-file=-(?![\w-])"
     r"|vercel\s+env\s+add\b"
     r"|gh\s+auth\s+login\b[^\r\n]*?--with-token\b"
     r"|passwd\b[^\r\n]*?--stdin\b)"
     r"[^\r\n]*?<<<\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
+
+
+# One command can carry two flag secrets (snmp -A and -X,
+# ldappasswd -w and -s): the CLI pattern above consumes
+# the command name with the first, so the second flag had
+# no prefix left to match and leaked. Re-applying this
+# narrower pattern, refusing an already-redacted value,
+# walks to the next flag each pass.
+_MULTI_FLAG_SECRET = re.compile(
+    r"(?i)(\b(?:snmp(?:walk|get|getnext|bulkget|set|table|"
+    r"delta)\b[^;\r\n]*?\s(?-i:-[AXc])\s+"
+    r"|ldappasswd\b[^;\r\n]*?\s(?-i:-[wsa])\s+))"
+    r"(?!\[redacted\])"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
 
 
@@ -1527,6 +1581,11 @@ def redact(text: str) -> str:
         r"\1[redacted]", out)
     out = _CLI_SECRET.sub(
         lambda m: next(g for g in m.groups() if g) + "[redacted]", out)
+    for _ in range(4):
+        replaced = _MULTI_FLAG_SECRET.sub(r"\1[redacted]", out)
+        if replaced == out:
+            break
+        out = replaced
     out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
     out = _URL_QUERY_SECRET.sub(r"\1[redacted]", out)
     # A webhook/magic/reset URL carries its credential as
