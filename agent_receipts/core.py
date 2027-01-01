@@ -543,7 +543,15 @@ _COOKIE = re.compile(
     # "sessionId: ..." and "csrf_token: ..." carry the
     # same credential with a colon; only the = form read.
     r"|\b(session[_-]?id|csrf[_-]?token|xsrf[_-]?token)"
-    r"\s*[:=]\s*[^\s;]+")
+    r"\s*[:=]\s*[^\s;]+"
+    # The framework names with a colon leaked the same
+    # way: "session: abc123secret", "laravel_session:
+    # ..." and "connect.sid: ..." beside their = twins.
+    # Credential-gated, so "session: morning" stays prose.
+    r"|(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{0,64}"
+    r"(?:sessid|session[_-]?id|session)"
+    r"|csrftoken|connect\.sid|_csrf)\s*:\s*"
+    r"(?=[^\s;]{0,128}?\d|[^\s;]{16,})[^\s;]+")
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=~]{8,}")
 # A numeric JSON value under a secret key ({"pin": 1234})
 # and an XML element (<password>...</password>) carry the
@@ -2069,6 +2077,27 @@ def redact(text: str) -> str:
         "Т": "T", "Х": "X",
     }
 
+    # A precomposed accent is the same lookalike again:
+    # "pàssword=", "tòken=" and "passwørd=" leaked whole
+    # beside their combining-accent twins, because NFKC
+    # keeps à whole while the combining mark was stripped
+    # above. Fold accents only where the result names a
+    # secret, so "café:" stays as written.
+    def _deaccent(folded):
+        import unicodedata as _unicodedata
+
+        folded = "".join(
+            {"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE",
+             "ß": "ss", "đ": "d", "Đ": "D", "ł": "l",
+             "Ł": "L", "þ": "th", "Þ": "TH", "ð": "d",
+             "Ð": "D", "œ": "oe", "Œ": "OE", "ŋ": "n",
+             "ħ": "h", "ŧ": "t", "ı": "i"}.get(char, char)
+            for char in folded)
+        return "".join(
+            char for char in _unicodedata.normalize(
+                "NFKD", folded)
+            if not 0x0300 <= ord(char) <= 0x036F)
+
     # The short names fold as whole segments (or camel
     # compounds) only: as substrings, a lookalike "author"
     # or "secretary" folded into plain prose spelling and
@@ -2097,14 +2126,15 @@ def redact(text: str) -> str:
         # points.
         import unicodedata as _unicodedata
 
-        folded = _unicodedata.normalize("NFKC", "".join(
-            confusables.get(char, char) for char in token
-            if not 0x0300 <= ord(char) <= 0x036F
-            and not 0xFE00 <= ord(char) <= 0xFE0F
-            and not 0x180B <= ord(char) <= 0x180D
-            and ord(char) not in (
-                0x200C, 0x200D, 0x061C, 0x17B4, 0x17B5,
-                0x115F, 0x1160, 0x3164, 0xFFA0)))
+        folded = _deaccent(_unicodedata.normalize(
+            "NFKC", "".join(
+                confusables.get(char, char) for char in token
+                if not 0x0300 <= ord(char) <= 0x036F
+                and not 0xFE00 <= ord(char) <= 0xFE0F
+                and not 0x180B <= ord(char) <= 0x180D
+                and ord(char) not in (
+                    0x200C, 0x200D, 0x061C, 0x17B4, 0x17B5,
+                    0x115F, 0x1160, 0x3164, 0xFFA0))))
         if _names_secret(folded):
             return folded
         return token
@@ -2142,7 +2172,7 @@ def redact(text: str) -> str:
 
     def _fold_escaped_key(match):
         quote, body = match.group(1), match.group(2)
-        decoded = _decode_escapes(body)
+        decoded = _deaccent(_decode_escapes(body))
         if _names_secret(decoded):
             return quote + decoded + quote
         return match.group(0)
@@ -2199,6 +2229,7 @@ def redact(text: str) -> str:
             decoded = _unicodedata.normalize(
                 "NFKC", _decode_escapes(
                     _unquote(_html.unescape(decoded))))
+        decoded = _deaccent(decoded)
         if _names_secret(decoded):
             return decoded
         return token
@@ -2490,7 +2521,8 @@ def redact(text: str) -> str:
     out = _AUTH_HEADER.sub(r"\1[redacted]", out)
     out = _COOKIE.sub(
         lambda m: (m.group(1) + "[redacted]") if m.group(1)
-        else (m.group(2) or m.group(3)) + "=[redacted]", out)
+        else (m.group(2) or m.group(3) or m.group(4))
+        + "=[redacted]", out)
     out = _BEARER.sub("Bearer [redacted]", out)
     out = _BASIC.sub(_redact_basic, out)
     out = _SCHEME_TOKEN.sub(_redact_scheme_token, out)
