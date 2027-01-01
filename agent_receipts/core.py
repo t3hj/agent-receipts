@@ -271,7 +271,12 @@ _CLI_SECRET = re.compile(
 _CODE_LABEL = re.compile(
     r"(?i)\b((?:(?:verification|security|auth|2fa|mfa|login|"
     r"one[- ]time) code|otp|pin|cvv2?|cvc|passcode)"
-    r"\s*(?:is|:|=)\s*)(?:\d(?:[ ]?\d){2,}|\S+)")
+    # No separator at all ("verification code 123456",
+    # "cvv 123") is how the message actually arrives; the
+    # digit gate keeps "pin the version" prose. "Your code
+    # is 123456" names no code type at all.
+    r"\s*(?:is|:|=|(?=\d))\s*)(?:\d(?:[ ]?\d){2,}|\S+)"
+    r"|\b((?:your|the) code\s+is\s+)\d(?:[ ]?\d){2,}")
 
 # Dotted/underscored/slashed groups are how cards are typed
 # into notes (4111.1111.1111.1111, 4111_1111_...,
@@ -425,11 +430,52 @@ def redact(text: str) -> str:
         r"[\w\u0300-\u036F\u200C\u200D-]*"
         r"(?=[\"']?\s*[:=])",
         _fold_key, text)
+    # An escaped key is the same key: {"\u0070assword": ...}
+    # and {'\x70assword': ...} hid the name from every
+    # pattern while any JSON/Python reader decoded it.
+    # Decode escapes in a quoted key only when the decoded
+    # key names a secret, so other escaped keys stay as
+    # written.
+    def _fold_escaped_key(match):
+        quote, body = match.group(1), match.group(2)
+        decoded = re.sub(
+            r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})",
+            lambda m: chr(int(m.group(1) or m.group(2), 16)),
+            body)
+        if re.search(
+                r"(?i)password|passwd|passphrase|passcode|"
+                r"secret|token|api[_-]?key|access[_-]?key|"
+                r"private[_-]?key|credential|auth|session|"
+                r"cookie|otp|pin|cvv", decoded):
+            return quote + decoded + quote
+        return match.group(0)
+
+    text = re.sub(
+        r"""(["'])((?:\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}"""
+        r"""|[^"'\\])+)\1(?=\s*[:=])""",
+        _fold_escaped_key, text)
+    # A YAML block scalar puts the secret on the following
+    # indented lines: "password: >\n  hunter2" redacted the
+    # ">" and left the password under it.
+    def _block_scalar(match):
+        header = re.sub(r"[>|][+-]?\d*[ \t]*\r?\n$",
+                        "[redacted]\n", match.group(1))
+        return header
+
+    text = re.sub(
+        r"(?im)^([ \t]*[A-Za-z0-9_-]*"
+        r"(?:password|passwd|passphrase|secret|token|"
+        r"api[_-]?key|access[_-]?key|private[_-]?key|"
+        r"credential)[A-Za-z0-9_-]*\s*:\s*[>|][+-]?\d*"
+        r"[ \t]*\r?\n)"
+        r"([ \t]+)([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)",
+        _block_scalar, text)
     out = _QUOTED_SECRET.sub(r"\1[redacted]\2", text)
     out = _NUMERIC_SECRET.sub(r"\1[redacted]", out)
     out = _XML_SECRET.sub(r"\1[redacted]\4", out)
     out = _XML_VALUE_SECRET.sub(r"\1[redacted]", out)
-    out = _CODE_LABEL.sub(r"\1[redacted]", out)
+    out = _CODE_LABEL.sub(
+        lambda m: (m.group(1) or m.group(2)) + "[redacted]", out)
     out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
     out = _PASSPHRASE.sub(r"\1[redacted]", out)
     out = _CLI_SECRET.sub(

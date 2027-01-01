@@ -728,6 +728,33 @@ class TestShortCredentialNames(unittest.TestCase):
         self.assertEqual(redact("order 12345678 shipped"),
                          "order 12345678 shipped")
 
+class TestBlockScalarAndEscapedKeys(unittest.TestCase):
+    def test_yaml_block_scalar_secret_redacts(self):
+        for text in ("password: >\n  hunter2secret\nnext: line",
+                     "api_key: |-\n    abcdef123456\n"
+                     "    secondline\nother: x"):
+            out = redact(text)
+            self.assertNotIn("hunter2secret", out)
+            self.assertNotIn("abcdef123456", out)
+            self.assertNotIn("secondline", out)
+        self.assertIn("next: line", redact(
+            "password: >\n  hunter2secret\nnext: line"))
+
+    def test_escaped_key_and_bare_code_redact(self):
+        for text, secret in (
+                ('{"\\u0070assword": "hunter2secret"}',
+                 "hunter2secret"),
+                ("{'\\x70assword': 'hunter2secret'}",
+                 "hunter2secret"),
+                ("verification code 445566", "445566"),
+                ("cvv 123", "123"),
+                ("your code is 445566", "445566")):
+            self.assertNotIn(secret, redact(text), text)
+        self.assertEqual(redact("code is clean and tested"),
+                         "code is clean and tested")
+        self.assertEqual(redact("pin the version 1.2.3"),
+                         "pin the version 1.2.3")
+
 
 if __name__ == "__main__":
     unittest.main()
