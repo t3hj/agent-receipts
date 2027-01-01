@@ -1532,6 +1532,19 @@ def redact(text: str) -> str:
     secret with no recognisable label can still slip through, so do
     not paste credentials into a receipt in the first place.
     """
+    # A zero-width separator between label and value is
+    # the same paste: stripping it first joined
+    # "password<ZWSP>hunter2secret" into one word no
+    # pattern read. Turn it into the space it renders
+    # as, credential-gated, before the strip below.
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token|credentials?)"
+        r"[\u200b\ufeff\u2060]+"
+        r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
+        r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
+        r"\S*[a-z]\S*[A-Z]\S*)))",
+        r"\1 ", text)
     # Invisible characters first: a zero-width space inside
     # "pass<ZWSP>word=" hid the key name from every pattern
     # below while the secret stayed readable once the
@@ -1635,6 +1648,66 @@ def redact(text: str) -> str:
         r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
         r"(?-i:\S*[A-Z]\S*[a-z]\S*|\S*[a-z]\S*[A-Z]\S*)))",
         r"\1 = ", text)
+    # The reversed sentence names the value first:
+    # "hunter2secret is the password" and the backticked
+    # spelling leaked whole beside "the password is
+    # hunter2secret". Credential-gated, so "security is
+    # the password policy" stays prose.
+    text = re.sub(
+        r"(?i)(?<![\w@.-])[\"'`]?"
+        r"(?=\S{4,}[\"'`]?\s+(?:is|was)\s+the\s+"
+        r"(?:password|passwd|passphrase|passcode|secret|"
+        r"token)\b)"
+        r"(?=[\"'`]?(?:\S*\d\S*|\S{10,}|"
+        r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
+        r"\S*[a-z]\S*[A-Z]\S*)))"
+        r"\S+?(?=[\"'`]?\s+(?:is|was)\s+the\s+"
+        r"(?:password|passwd|passphrase|passcode|secret|"
+        r"token)\b)",
+        "[redacted]", text)
+    # "session id: hunter2secret" leaked beside the
+    # session_id= form, "password;hunter2secret" and
+    # "password|hunter2secret" beside their spaced
+    # twins, "password (is) hunter2secret" beside the
+    # plain verb, and a bare "Authorization
+    # hunter2secret" / "creds hunter2secret" / "login
+    # hunter2secret" / "pass hunter2secret" beside
+    # their colon forms. Fold each to the assignment
+    # the patterns below read, credential-gated (digit
+    # or mixed case for the bare labels, so "login
+    # registry.example.com" and "pass the word" stay
+    # prose).
+    _cred = (r"(?=[\"']?(?:\S*\d\S*|\S{10,}|"
+             r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
+             r"\S*[a-z]\S*[A-Z]\S*)))")
+    _cred_strict = (r"(?=[\"']?(?:\S*\d\S*|"
+                    r"(?-i:\S*[A-Z]\S*[a-z]\S*|"
+                    r"\S*[a-z]\S*[A-Z]\S*)))")
+    text = re.sub(
+        r"(?i)\bsession[ _-]id\s*[:=]?\s*" + _cred,
+        "session_id=", text)
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token)\s*[;|\\]\s*" + _cred,
+        r"\1=", text)
+    text = re.sub(
+        r"(?i)\b(password|passwd|passphrase|passcode|"
+        r"secret|token)\s*\(\s*(?:is|was)\s*\)\s*"
+        + _cred,
+        r"\1 is ", text)
+    text = re.sub(
+        r"(?i)\bauthorization\s+"
+        r"(?!(?:bearer|basic|token|digest|negotiate|"
+        r"ntlm)\b)" + _cred_strict,
+        "authorization: ", text)
+    text = re.sub(
+        r"(?i)\bcreds\s+" + _cred_strict
+        + r"(?![\w.-]*\.[a-z]{2,}\b)",
+        "creds credentials=", text)
+    text = re.sub(
+        r"(?i)\b(?:login|pass)\s+" + _cred_strict
+        + r"(?![\w.-]*\.[a-z]{2,}\b)",
+        "login password=", text)
     # The emphasised (or backticked) label with a bare
     # space value is the same paste: "**Password**
     # hunter2secret", "*api key* abc123" and "`token`
