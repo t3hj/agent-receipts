@@ -1402,5 +1402,46 @@ class TestBareProviderTokens(unittest.TestCase):
                 "abcdefghijklmnopqrstuvwxyz0123456789ABCD"):
             self.assertNotIn(text.split()[-1], redact(text), text)
 
+    def test_more_bare_provider_tokens_redact(self):
+        # Providers with no covered prefix, payment secret
+        # keys beside Stripe's, and fixed-shape tokens all
+        # leaked bare; the public/client twins stay.
+        for text in (
+                "sourcegraph sgp_abcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "buildkite bkua_abcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "cerebras csk-abcdefghijklmnopqrstuvwxyz0123456789abcdefghij",
+                "e2b e2b_abcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "browserbase bb_live_abcdefghijklmnopqrstuvwxyz0123",
+                "typeform tfp_abcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "dbt dbtc_abcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "pulumi pul-abcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "flutterwave FLWSECK_TEST-abcdefghijklmnopqrstuvwxyz012345-X",
+                "mercadopago APP_USR-1234567890123456-010101-"
+                "abcdefghijklmnopqrstuvwxyz012345-123456789",
+                "xendit xnd_development_abcdefghijklmnopqrstuvwxyz0123456789",
+                "midtrans SB-Mid-server-abcdefghijklmnopqrstuvwxyz0123",
+                "terraform abcdefghijklmn.atlasv1."
+                "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQR",
+                "hubspot " + "pat-" + "na1-" + "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                "asana 1/1234567890123:0123456789abcdef0123456789abcdef",
+                "salesforce 00D5g000005KLMN!AQgAQabcdefghijklmnopqrstuvwxyz0123",
+                "ghost 0123456789abcdef0123456789:"
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "uptimerobot u1234567-0123456789abcdef0123456789abcdef",
+                "clickup pk_12345678ABCDEFGHIJKLMNOPQRSTUVWX",
+                "intercom dG9rOabcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "sanity skabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd",
+                "airtable keyAb3dEf6hIjKlMn",
+                "modal ak-abcdefghijklmnopqrstuvwxyz as-abcdefghijklmnopqrstuvwxyz",
+                "twitch oauth:abcdefghijklmnopqrstuvwxyz0123"):
+            for token in text.split()[1:]:
+                self.assertNotIn(token, redact(text), text)
+        for text in ("pk_live_abcdefghijklmnopqrstuvwxyz0123",
+                     "FLWPUBK_TEST-abcdefghijklmnopqrstuvwxyz-X",
+                     "xnd_public_abcdefghijklmnopqrstuvwxyz",
+                     "SB-Mid-client-abcdefghijklmnopqrstuvwxyz",
+                     "keyboard shortcuts are documented"):
+            self.assertEqual(redact(text), text)
+
 if __name__ == "__main__":
     unittest.main()

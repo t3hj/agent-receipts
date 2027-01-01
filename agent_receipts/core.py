@@ -197,6 +197,46 @@ _SECRET_PATTERNS = [
                r"[A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bops_eyJ[A-Za-z0-9_\-]{8,}"
                r"(?:\.[A-Za-z0-9_\-]{8,}){2}\b"),
+    # Bare tokens from providers with no covered prefix at
+    # all: Sourcegraph, Buildkite, Cerebras, E2B,
+    # Browserbase, Typeform, dbt and Pulumi leaked whole.
+    re.compile(r"\b(?:sgp_|bkua_|csk-|e2b_|bb_(?:live|test)_|"
+               r"tfp_|dbtc_|pul-)[A-Za-z0-9_\-]{8,}\b"),
+    # Payment-provider secret keys beside Stripe's sk_:
+    # Flutterwave, Mercado Pago, Xendit and Midtrans.
+    # Their public/client twins (FLWPUBK-, xnd_public_,
+    # SB-Mid-client-) stay, like pk_live_.
+    re.compile(r"\bFLWSECK(?:_TEST)?-[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bAPP_USR-\d+-\d+-[A-Za-z0-9]{16,}-\d+\b"),
+    re.compile(r"\bxnd_(?:development|production)_"
+               r"[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bSB-Mid-server-[A-Za-z0-9_\-]{8,}\b"),
+    # Fixed-shape tokens: a Terraform Cloud token, a
+    # HubSpot private-app token, an Asana personal token,
+    # a Salesforce session id, a Ghost admin key, an
+    # UptimeRobot key, a ClickUp token (pk_ plus digits,
+    # so pk_live_ publishable keys stay), an Intercom
+    # token (base64 "tok:" header), a Sanity token (sk
+    # with no separator), an old Airtable key (key plus
+    # fourteen mixed characters, so "keyboard" stays), a
+    # Modal token id/secret pair and a Twitch OAuth token
+    # all leaked bare.
+    re.compile(r"\b[A-Za-z0-9]{10,}\.atlasv1\."
+               r"[A-Za-z0-9_\-]{20,}\b"),
+    re.compile(r"\bpat-(?:na1|eu1|ap1)-[0-9a-f]{8}-[0-9a-f]{4}-"
+               r"[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"),
+    re.compile(r"\b1/\d{10,}:[0-9a-f]{32}\b"),
+    re.compile(r"\b00[A-Za-z0-9]{13}![A-Za-z0-9._\-]{20,}\b"),
+    re.compile(r"\b[0-9a-f]{26}:[0-9a-f]{64}\b"),
+    re.compile(r"\bu\d{6,}-[0-9a-f]{32}\b"),
+    re.compile(r"\bpk_\d{6,}[A-Za-z0-9]{16,}\b"),
+    re.compile(r"\bdG9rO[A-Za-z0-9_\-]{20,}\b"),
+    re.compile(r"\bsk[A-Za-z0-9]{50,}\b"),
+    re.compile(r"\bkey(?=[A-Za-z0-9]{14}\b)"
+               r"(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Z])"
+               r"(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{14}\b"),
+    re.compile(r"\b(?:ak|as)-[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\boauth:[a-z0-9]{25,}\b"),
     # A Fly.io macaroon carries its scheme as the label:
     # "FlyV1 fm1_..." leaked both halves.
     re.compile(r"\bFlyV1\s+[A-Za-z0-9_\-]{8,}\b"),
