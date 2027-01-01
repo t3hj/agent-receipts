@@ -259,8 +259,12 @@ _QUOTED_SECRET = re.compile(
 # key=value patterns above never matched sessionid= or csrftoken=.
 _COOKIE = re.compile(
     r"(?i)\b(cookie\d*\s*:\s*)[^\r\n]+"
-    r"|\b(sessionid|session_id|session|"
-    r"csrftoken|connect\.sid)=[^\s;]+"
+    # The framework session names are the same credential:
+    # PHPSESSID, JSESSIONID, ASP.NET_SessionId,
+    # laravel_session, _session_id and a bare _csrf leaked
+    # beside sessionid/connect.sid.
+    r"|\b([A-Za-z0-9_.-]*(?:sessid|session[_-]?id|session)|"
+    r"csrftoken|connect\.sid|_csrf)=[^\s;]+"
     # "sessionId: ..." and "csrf_token: ..." carry the
     # same credential with a colon; only the = form read.
     r"|\b(session[_-]?id|csrf[_-]?token|xsrf[_-]?token)"

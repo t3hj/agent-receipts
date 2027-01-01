@@ -200,13 +200,20 @@ class ReceiptTests(unittest.TestCase):
             "amqp://guest:hunter2@rabbit/vhost",
             "Cookie: sessionid=abc123; csrftoken=xyz789",
             "sessionid=abc123",
+            "PHPSESSID=abc123def456; path=/",
+            "JSESSIONID=abc123def456",
+            "ASP.NET_SessionId=abc123def456",
+            "laravel_session=abc123def456",
+            "_session_id=abc123def456",
+            "_csrf=abc123def456",
             "Authorization: Token abc123456",
             "pwd=hunter2",
             "https://files.example.com/x?sig=abc123&X-Amz-Signature=deadbeef",
         ]
         for sample in samples:
             cleaned = redact(sample)
-            for leaked in ("hunter2", "abc123", "xyz789", "deadbeef"):
+            for leaked in ("hunter2", "abc123", "xyz789", "deadbeef",
+                           "abc123def456"):
                 self.assertNotIn(leaked, cleaned, sample)
         self.assertIn("postgres://", redact(samples[0]))
 
