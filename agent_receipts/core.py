@@ -1488,6 +1488,35 @@ def redact(text: str) -> str:
     # pattern. Fold a key-shaped token only when its folded
     # form names a secret, so ordinary accented keys and
     # Persian joiners elsewhere stay as written.
+    # A key name spelled out letter by letter, or in
+    # leetspeak, is the same label to a reader:
+    # "p a s s w o r d = hunter2", "p.a.s.s.w.o.r.d:" and
+    # "p@55w0rd=hunter2" leaked whole beside the plain
+    # spelling. Fold the label only; the value patterns
+    # below still decide what follows it, so "p@ssword
+    # reset" stays prose.
+    def _spaced(word):
+        return r"[ ._-]".join(word)
+
+    text = re.sub(
+        r"(?i)\b(?:" + "|".join(
+            _spaced(word) for word in
+            ("password", "passwd", "token", "secret"))
+        + r")\b",
+        lambda m: re.sub(r"[ ._-]", "", m.group(0)).lower(),
+        text)
+    # At least one leet character: the plain spellings
+    # are already read below, and folding a plain
+    # "SECRET" lowercased it out of the case-sensitive
+    # AGE-SECRET-KEY shape.
+    text = re.sub(
+        r"(?i)\b(?:p@ssword|passw0rd|p@55w0rd|p455w0rd"
+        r"|p@55word|pa55word)\b"
+        r"|\b(?:t0ken|tok3n|t0k3n)\b"
+        r"|\b(?:s3cret|secr3t|s3cr3t)\b",
+        lambda m: {"p": "password", "t": "token",
+                   "s": "secret"}[m.group(0)[0].lower()],
+        text)
     confusables = {
         "а": "a", "е": "e", "о": "o", "р": "p", "с": "c",
         "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s",

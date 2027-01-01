@@ -2410,5 +2410,23 @@ class TestFoldedCredentialHeaders(unittest.TestCase):
                  "567890")):
             self.assertNotIn(secret, redact(text), text)
 
+
+class TestSpacedAndLeetLabels(unittest.TestCase):
+    def test_spelled_out_and_leet_labels_redact(self):
+        for text in ("p a s s w o r d = hunter2secret",
+                     "p.a.s.s.w.o.r.d: hunter2secret",
+                     "t o k e n abcdef1234567890",
+                     "s e c r e t hunter2secret",
+                     "p@ssword=hunter2secret",
+                     "passw0rd: hunter2secret",
+                     "p@55w0rd=hunter2secret",
+                     "t0ken=abcdef1234567890"):
+            self.assertNotIn("hunter2secret", redact(text), text)
+            self.assertNotIn("abcdef1234567890", redact(text),
+                             text)
+
+    def test_leet_prose_stays_readable(self):
+        self.assertIn("reset", redact("p@ssword reset flow"))
+
 if __name__ == "__main__":
     unittest.main()
