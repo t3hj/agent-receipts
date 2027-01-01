@@ -2875,5 +2875,66 @@ class TestRound76Redaction(unittest.TestCase):
                                 for p in problems))
 
 
+class TestRound77Redaction(unittest.TestCase):
+    def test_encoded_separator_with_space_value(self):
+        # The %/&/backslash opening an encoded separator
+        # folded as an exotic separator and redacted the
+        # encoding as the value, leaving the password.
+        for text in ("password%3A hunter2secret",
+                     "password%253A hunter2secret",
+                     "password&#58; hunter2secret",
+                     "password&#x3a; hunter2secret",
+                     "token%3D hunter2secret",
+                     "password\\u003a hunter2secret",
+                     "password\\x3a hunter2secret"):
+            self.assertNotIn("hunter2secret",
+                             redact(text), text)
+        for prose in ("password & token rotation",
+                      "secret & santa list",
+                      "author%3D tehj"):
+            self.assertEqual(redact(prose), prose, prose)
+
+    def test_nested_credential_containers(self):
+        # A container consumed as the outer value left
+        # the inner password standing.
+        for text in (
+                '{"credentials": {"password": '
+                '"hunter2secret"}}',
+                '{"auth": {"token": "hunter2secret"}}',
+                "'credentials': {'password': "
+                "'hunter2secret'}",
+                "auth => {token => hunter2secret}",
+                '{"token": ["hunter2secret"]}',
+                '{"credentials": [{"password": '
+                '"hunter2secret"}]}'):
+            self.assertNotIn("hunter2secret",
+                             redact(text), text)
+
+    def test_compound_bare_labels(self):
+        # "private key passphrase X" ate "passphrase"
+        # as the private key value and stranded X.
+        for text in ("private key passphrase hunter2secret",
+                     "ssh key passphrase hunter2secret"):
+            self.assertNotIn("hunter2secret",
+                             redact(text), text)
+        prose = "private key rotation is scheduled"
+        self.assertEqual(redact(prose), prose)
+
+    def test_verified_url_host_must_resolve(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for url in ("https://-bad-.com/",
+                        "https://example..com/",
+                        "https://.example.com/"):
+                with self.assertRaises(ValueError, msg=url):
+                    record(root, title="t", urls=[url])
+            receipt = record(
+                root, title="t",
+                urls=["https://example.com./x",
+                      "https://localhost:3000/x"])
+            self.assertEqual(len(receipt["verified_urls"]), 2)
+            self.assertTrue(verify(root)[0])
+
+
 if __name__ == "__main__":
     unittest.main()
