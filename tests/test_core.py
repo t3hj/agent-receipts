@@ -1070,5 +1070,20 @@ class TestIdentityKeyValueForms(unittest.TestCase):
                          "order_id=12345678")
 
 
+class TestCredentialUrlPaths(unittest.TestCase):
+    def test_reset_and_webhook_urls_redact(self):
+        for text in (
+                "https://example.com/reset/abc123secretvalue",
+                "https://example.com/verify-email/abc123secretvalue",
+                "https://example.com/invite/abc123secretvalue",
+                "https://example.com/share/abc123secretvalue",
+                "https://hooks.zapier.com/hooks/catch/123/abc123secret/",
+                "https://hook.eu1.make.com/abc123secretvalue123456",
+                "https://maker.ifttt.com/trigger/e/with/key/abc123secret"):
+            self.assertNotIn("abc123secret", redact(text), text)
+        self.assertEqual(redact("https://example.com/share/team"),
+                         "https://example.com/share/team")
+
+
 if __name__ == "__main__":
     unittest.main()

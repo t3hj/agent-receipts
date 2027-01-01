@@ -751,10 +751,23 @@ def redact(text: str) -> str:
     # the path segment, with no ?name= for the query
     # pattern: /webhook/<token> and /reset-password/<token>
     # published whole. Short path words stay readable.
+    # /reset/<token>, /verify-email/..., /invite/...,
+    # /share/... and /download/... carry the same path
+    # credential the shopfront linter already flags in a
+    # homepage; here they were written to the ledger whole.
     out = re.sub(
         r"(?i)(/(?:webhooks?|hooks|magic|reset-password|"
-        r"password-reset)/)[A-Za-z0-9._\-]{12,}",
+        r"password-reset|reset|verify|verify-email|invite|"
+        r"share|download|confirm|activate)/)"
+        r"[A-Za-z0-9._\-]{12,}",
         r"\1[redacted]", out)
+    # Zapier/Make/IFTTT webhook URLs are posting
+    # credentials in path form, like Slack/Discord above.
+    out = re.sub(
+        r"https://hooks\.zapier\.com/\S+"
+        r"|https://hook\.[A-Za-z0-9.-]*\.make\.com/\S+"
+        r"|https://maker\.ifttt\.com/\S+",
+        "[redacted]", out)
     out = _AUTH_HEADER.sub(r"\1[redacted]", out)
     out = _COOKIE.sub(
         lambda m: (m.group(1) + "[redacted]") if m.group(1)
