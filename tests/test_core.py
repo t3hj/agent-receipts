@@ -3228,5 +3228,23 @@ class TestEncryptedBlocks(unittest.TestCase):
         self.assertEqual(redact(recipient), recipient)
 
 
+class TestBech32SecretKeys(unittest.TestCase):
+    def test_bech32_secret_keys_redact(self):
+        # A lowercase age identity, an age plugin
+        # identity and a Nostr nsec / ncryptsec are
+        # bare bech32 credentials and leaked whole
+        # beside the uppercase age form. The public
+        # twins (age recipient, npub) stay readable.
+        for sample in ("age-secret-key-1" + "q" * 58,
+                       "AGE-PLUGIN-YUBIKEY-1" + "Q" * 58,
+                       "nsec1" + "q" * 58,
+                       "ncryptsec1" + "q" * 80):
+            self.assertNotIn(sample, redact(sample),
+                             sample[:20])
+        for public in ("age1" + "q" * 58,
+                       "npub1" + "q" * 58):
+            self.assertEqual(redact(public), public)
+
+
 if __name__ == "__main__":
     unittest.main()
