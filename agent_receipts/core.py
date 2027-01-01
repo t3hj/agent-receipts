@@ -454,6 +454,15 @@ _CODE_LABEL = re.compile(
     # digit gate keeps "pin the version" prose. "Your code
     # is 123456" names no code type at all.
     r"\s*(?:is|:|=|(?=\d))\s*)(?:\d(?:[ ]?\d){2,}|\S+)"
+    # The physical codes are the same credential with a
+    # place attached: "pin code is 4321", "door code:
+    # 7788" and "access code 7788" leaked beside "pin is
+    # 4321". Digit-gated, so "access code review is
+    # done" and "door code rotation is monthly" stay
+    # prose.
+    r"|\b((?:pin|door|access|alarm|unlock|reset|gate|"
+    r"entry|safe|locker) code\s*(?:is|:|=|(?=\d))\s*)"
+    r"\d(?:[ ]?\d){2,}"
     r"|\b((?:your|the) code\s+is\s+)\d(?:[ ]?\d){2,}")
 
 # Dotted/underscored/slashed groups are how cards are typed
@@ -877,7 +886,8 @@ def redact(text: str) -> str:
     out = _XML_SECRET.sub(r"\1[redacted]\4", out)
     out = _XML_VALUE_SECRET.sub(r"\1[redacted]", out)
     out = _CODE_LABEL.sub(
-        lambda m: (m.group(1) or m.group(2)) + "[redacted]", out)
+        lambda m: (m.group(1) or m.group(2) or m.group(3))
+        + "[redacted]", out)
     out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
     out = _PASSPHRASE.sub(r"\1[redacted]", out)
     # Private key blocks first: the space-separated label

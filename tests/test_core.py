@@ -1250,6 +1250,19 @@ class TestSentenceAndIdentityLabels(unittest.TestCase):
                      "vat number is required"):
             self.assertEqual(redact(text), text)
 
+    def test_physical_code_labels_redact(self):
+        for text in ("pin code is 4321", "door code is 7788",
+                     "door code: 7788", "access code 7788",
+                     "alarm code is 7788",
+                     "unlock code is 7788",
+                     "gate code is 7788", "safe code is 7788"):
+            self.assertNotIn("7788", redact(text), text)
+            self.assertNotIn("4321", redact(text), text)
+        for text in ("access code review is done",
+                     "door code rotation is monthly",
+                     "pin code entry is required"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
