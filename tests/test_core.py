@@ -2026,6 +2026,68 @@ class TestDeployAndDatabaseToolForms(unittest.TestCase):
                 "echo hello | wrangler deploy"):
             self.assertEqual(redact(text), text)
 
+    def test_poetry_rclone_ldap_snmp_and_stdin_secrets(self):
+        # Poetry's config setters, choco apikey, rclone
+        # obscure/config pairs, smbpasswd, a dotted firebase
+        # config key, az keyvault --value, mqtt -P, LDAP -w,
+        # SNMP -A/-X/-c (two flag secrets in one command),
+        # ipmitool -P and gcloud/az stdin feeds leaked whole
+        # beside their covered twins.
+        for text in (
+                "poetry config pypi-token.pypi hunter2secret",
+                "poetry config http-basic.pypi alice "
+                "hunter2secret",
+                "choco apikey --source https://choco.example.com "
+                "--key hunter2secret",
+                "rclone config create remote s3 "
+                "access_key_id AKIAEXAMPLE "
+                "secret_access_key hunter2secret",
+                "rclone obscure hunter2secret",
+                "firebase functions:config:set "
+                "api.key=hunter2secret other.id=123",
+                "az keyvault secret set --vault-name v "
+                "--name app --value hunter2secret",
+                "az keyvault secret set --vault-name v "
+                "--name app --value=hunter2secret",
+                "echo hunter2secret | gcloud secrets versions "
+                "add mysecret --data-file=-",
+                "gcloud secrets versions add mysecret "
+                "--data-file=- <<< hunter2secret",
+                "printf %s hunter2secret | az keyvault secret "
+                "set --vault-name v --name app --value @-",
+                "mqtt pub -t topic -m hello -u alice "
+                "-P hunter2secret",
+                "ldapsearch -x -D cn=admin -w hunter2secret",
+                "ldappasswd -x -D cn=admin -w bindpass "
+                "-s hunter2secret cn=alice",
+                "snmpwalk -v3 -u alice -A hunter2secret "
+                "-a SHA -X hunter2secret -x AES host",
+                "snmpwalk -v2c -c hunter2secret host",
+                "ipmitool -H host -U admin -P hunter2secret "
+                "chassis status",
+                "smbpasswd -s alice hunter2secret",
+                "smbpasswd alice hunter2secret"):
+            self.assertNotIn("hunter2secret", redact(text), text)
+            self.assertNotIn("bindpass", redact(text), text)
+        for text in (
+                "poetry config virtualenvs.in-project true",
+                "rclone config create remote drive",
+                "rclone config show",
+                "choco install git",
+                "az keyvault secret show --vault-name v "
+                "--name app",
+                "firebase functions:config:get",
+                "firebase functions:config:set other.id=123",
+                "gcloud secrets versions list mysecret",
+                "mqtt pub -t topic -m hello -p 1883",
+                "ldapsearch -x -W -D cn=admin",
+                "ldapsearch -x -b dc=example,dc=com",
+                "ipmitool -H host -p 623 -U admin chassis status",
+                "smbpasswd -a alice",
+                "echo hello | gcloud secrets versions list "
+                "mysecret"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
