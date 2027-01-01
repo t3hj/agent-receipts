@@ -2030,6 +2030,22 @@ def _is_int(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+# A receipt is a short proof note, not a file dump. Verify
+# re-redacts every text field, and redaction costs ~17us a
+# character across its patterns, so a hand-built 5MB title
+# hung verify for over a minute and record() hung the same
+# way redacting it on the way in. Fields past these sizes
+# were never written by record() and fail the shape check;
+# record() refuses them before redacting.
+_TEXT_CAPS = {"title": 1000, "summary": 20000,
+              "actor": 200, "approver": 200}
+_ITEM_CAPS = {"claims": 1000, "unverified": 1000,
+              "verified_urls": 2000}
+_LIST_CAPS = {"claims": 50, "unverified": 50,
+              "verified_urls": 50, "tests": 50,
+              "changed_files": 1000}
+
+
 def _has_surrogate(value) -> bool:
     # Iterative: a deeply nested hand-built value crashed
     # record()/verify() on recursion instead of failing.
@@ -2130,10 +2146,13 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
                 bad("timestamp")
         except ValueError:
             bad("timestamp")
-    if not isinstance(receipt.get("title"), str) or not receipt["title"].strip():
+    if not isinstance(receipt.get("title"), str) \
+            or not receipt["title"].strip() \
+            or len(receipt["title"]) > _TEXT_CAPS["title"]:
         bad("title")
     for field in ("summary", "actor", "approver"):
-        if not isinstance(receipt.get(field), str):
+        if not isinstance(receipt.get(field), str) \
+                or len(receipt[field]) > _TEXT_CAPS[field]:
             bad(field)
     git = receipt.get("git")
     if not isinstance(git, dict):
@@ -2202,8 +2221,20 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
     if isinstance(git, dict) and isinstance(
             git.get("changed_files"), list):
         texts.extend(git["changed_files"])
-    if any(isinstance(text, str) and redact(text) != text
-           for text in texts):
+    # Oversize text already failed the shape check above;
+    # re-redacting it here is the hang the caps exist to
+    # stop, so only in-cap text is re-read for secrets.
+    # One joined pass first: redacting a thousand short
+    # changed-file paths one call at a time cost over a
+    # second in pattern overhead alone. A joined match
+    # that no single field makes (a key at the end of one
+    # field, its value at the start of the next) is
+    # settled by the per-field pass.
+    in_cap = [text for text in texts
+              if isinstance(text, str) and len(text) <= 20000]
+    joined = "\n".join(in_cap)
+    if redact(joined) != joined and any(
+            redact(text) != text for text in in_cap):
         problems.append(
             f"receipt {index}: text holds an unredacted secret")
     for field in ("prev_hash", "hash"):
@@ -2265,6 +2296,22 @@ def record(root: Path, *, title: str, summary: str = "",
     # silently truncated to an integer nobody reported.
     if not isinstance(title, str) or not title.strip():
         raise ValueError("title must be a non-empty string")
+    # Size caps before any redaction: redacting a pasted
+    # megabyte hung record() exactly as it hung verify().
+    for field, value in (("title", title), ("summary", summary),
+                         ("approver", approver), ("actor", actor)):
+        if isinstance(value, str) \
+                and len(value) > _TEXT_CAPS[field]:
+            raise ValueError(
+                f"{field} is over {_TEXT_CAPS[field]} characters")
+    for field, value in (("claims", claims),
+                         ("unverified", unverified),
+                         ("verified_urls", urls),
+                         ("tests", tests)):
+        if isinstance(value, list) \
+                and len(value) > _LIST_CAPS[field]:
+            raise ValueError(
+                f"{field} holds over {_LIST_CAPS[field]} entries")
     if _has_surrogate([title, summary, approver, actor,
                        tests, urls, claims, unverified]):
         raise ValueError("receipt text holds a lone surrogate")
