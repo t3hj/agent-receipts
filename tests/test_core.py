@@ -3165,5 +3165,29 @@ class InitTests(unittest.TestCase):
                 main(["--root", str(root), "init"]), 0)
 
 
+class TestAnsibleVaultBody(unittest.TestCase):
+    def test_vault_body_redacts_with_its_header(self):
+        # The header redacted and the hex ciphertext
+        # body under it was written to the ledger whole.
+        vault = ("$ANSIBLE_VAULT;1.2;AES256;prod\n"
+                 + "61" * 40 + "\n" + "62" * 40 + "\n"
+                 + "63" * 8 + "\nnext line stays")
+        out = redact(vault)
+        self.assertNotIn("6161", out)
+        self.assertNotIn("6262", out)
+        self.assertNotIn("6363", out)
+        self.assertIn("next line stays", out)
+        # A header mention and non-hex prose after a
+        # header are not a vault body.
+        self.assertEqual(
+            redact("header $ANSIBLE_VAULT;1.1;AES256 "
+                   "mentioned"),
+            "header [redacted] mentioned")
+        self.assertIn(
+            "not hex prose stays",
+            redact("$ANSIBLE_VAULT;1.1;AES256\n"
+                   "not hex prose stays"))
+
+
 if __name__ == "__main__":
     unittest.main()
