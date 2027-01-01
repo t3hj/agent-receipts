@@ -2532,5 +2532,68 @@ class TestSeparatorAndLinkLabelSecrets(unittest.TestCase):
             self.assertEqual(redact(prose), prose, prose)
 
 
+class TestComparisonVerbAndCredsSecrets(unittest.TestCase):
+    def test_comparison_emphasis_and_tag_forms_redact(self):
+        # A comparison operator, a colon inside underscore
+        # emphasis, an ellipsis separator and an unclosed
+        # XML tag all leaked whole beside their assignment
+        # twins; "password ==" even redacted the second
+        # equals as the value and left the secret standing.
+        secret = "hunter2secret"
+        for text in (
+                "password == " + secret,
+                "password = = " + secret,
+                "password === " + secret,
+                "password != " + secret,
+                "api_key == " + secret,
+                "token == " + secret,
+                "_password:_ " + secret,
+                "__password:__ " + secret,
+                "_api key:_ " + secret,
+                "password..." + secret,
+                "password... " + secret,
+                "password\u2026 " + secret,
+                "<password>" + secret,
+                "<api-key>" + secret):
+            self.assertNotIn(secret, redact(text), text)
+        for prose in ("token == expired",
+                      "password >= 8 characters",
+                      "password... the story continues",
+                      "<password>field is required"):
+            self.assertEqual(redact(prose), prose, prose)
+
+    def test_verb_creds_and_hint_forms_redact(self):
+        # Other tenses of the "password is ..." sentence,
+        # the short creds label, slash/colon pairs and a
+        # hint carrying the password leaked whole beside
+        # their covered twins.
+        secret = "hunter2secret"
+        for text in (
+                "password will be " + secret,
+                "password remains " + secret,
+                "password equals " + secret,
+                "password should be " + secret,
+                "api key will be " + secret,
+                "token remains " + secret,
+                "creds: admin:" + secret,
+                "creds: admin / " + secret,
+                "creds admin/" + secret,
+                "credentials are admin / " + secret,
+                "login is admin / " + secret,
+                "password hint: " + secret,
+                "password hint is " + secret):
+            self.assertNotIn(secret, redact(text), text)
+        for prose in ("the password will be reset tomorrow",
+                      "password remains unchanged for now",
+                      "password equals the username is rejected",
+                      "token remains valid for an hour",
+                      "api key will be rotated next week",
+                      "credentials are handled by the vault",
+                      "creds: see the wiki page",
+                      "creds admin/dashboard",
+                      "password hint: your first pet"):
+            self.assertEqual(redact(prose), prose, prose)
+
+
 if __name__ == "__main__":
     unittest.main()
