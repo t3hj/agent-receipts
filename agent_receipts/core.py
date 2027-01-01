@@ -90,7 +90,13 @@ _SECRET_PATTERNS = [
                r"confirmation[_-]?code|activation[_-]?code|"
                r"licen[cs]e[_-]?code|invite[_-]?code|"
                r"wallet[_-]?seed|otp[_-]?seed|mfa[_-]?seed|"
-               r"client[_-]?key[_-]?data)"
+               r"client[_-]?key[_-]?data|"
+               # Java keystore passwords and a service
+               # account key are credentials under those
+               # names; sort_key stays prose.
+               r"storepass|keypass|keystore[_-]?password|"
+               r"truststore[_-]?password|"
+               r"service[_-]?account[_-]?key)"
                r"\s*[:=]\s*\S+"),
     # A seed/recovery/backup phrase is several words: the
     # key=value shape took only the first and left the rest
@@ -334,6 +340,11 @@ _CLI_SECRET = re.compile(
     r"2fa code|one[- ]time code)\s+is\s+)\S+"
     r"|(\b(?:seed phrase|recovery phrase|mnemonic|seed)"
     r"\s*(?:is\s+|[:=]\s*))[^\r\n]+"
+    # "mnemonic phrase legal winner thank year" carries
+    # no separator at all; four-plus lowercase words after
+    # the label is the phrase, not prose about one.
+    r"|(\bmnemonic phrase\s+)"
+    r"(?:[a-z]+\s+){3,}[a-z]+(?m:\s*$)"
     # "the secret is ...", "api key is ..." and friends:
     # only the password spelling of the sentence was read.
     r"|(\b(?:secret|token|api[_ -]?key|access[_ -]?key|"
@@ -357,7 +368,14 @@ _CLI_SECRET = re.compile(
     # and "secret santa" stay prose.
     r"|(\b(?:password|passwd|passphrase|pwd|token|secret|"
     r"api[_ -]?key|access[_ -]?key|private[_ -]?key|"
-    r"client[_ -]?secret)\s+)"
+    # "secret key X", "session cookie X", "private seed X"
+    # and "WPA key: X" leaked beside "api key X"; the
+    # credential-look gate below keeps "secret key
+    # rotation" and "session cookie handling" prose.
+    r"secret[_ -]?key|session[_ -]?cookie|"
+    r"private[_ -]?seed|wpa[_ -]?key|"
+    r"pre[- ]shared[_ -]?key|shared[_ -]?key|"
+    r"encryption[_ -]?key|client[_ -]?secret)\s*(?:[:=]\s*)?)"
     r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
     r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
     # Redis AUTH, one or two arguments, and PowerShell's

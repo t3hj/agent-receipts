@@ -1085,5 +1085,25 @@ class TestCredentialUrlPaths(unittest.TestCase):
                          "https://example.com/share/team")
 
 
+class TestSpacedCredentialPhrases(unittest.TestCase):
+    def test_spaced_labels_redact_and_prose_stays(self):
+        for text, leaked in (
+                ("secret key abc123secretvalue", "abc123secret"),
+                ("session cookie abc123secretvalue", "abc123secret"),
+                ("private seed abc123secretvalue", "abc123secret"),
+                ("mnemonic phrase legal winner thank year",
+                 "legal winner"),
+                ("WPA key: hunter2secret", "hunter2secret"),
+                ("pre-shared key hunter2secret", "hunter2secret"),
+                ("storepass=hunter2secret", "hunter2secret"),
+                ("service_account_key=abc123secretvalue",
+                 "abc123secret")):
+            self.assertNotIn(leaked, redact(text), text)
+        for text in ("secret key rotation is scheduled",
+                     "session cookie handling is documented",
+                     "private seed funding round closed"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
