@@ -1501,7 +1501,10 @@ class TestBareProviderTokens(unittest.TestCase):
                 "midtrans SB-Mid-server-abcdefghijklmnopqrstuvwxyz0123",
                 "terraform abcdefghijklmn.atlasv1."
                 "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQR",
-                "hubspot " + "pat-" + "na1-" + "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                # Assembled so the fake fixture itself does not
+                # trip provider secret scanning on push.
+                "hubspot " + "pat-" + "na1-"
+                + "00000000-0000-4000-8000-000000000000",
                 "asana 1/1234567890123:0123456789abcdef0123456789abcdef",
                 "salesforce 00D5g000005KLMN!AQgAQabcdefghijklmnopqrstuvwxyz0123",
                 "ghost 0123456789abcdef0123456789:"
@@ -1679,7 +1682,7 @@ class TestBareProviderTokens(unittest.TestCase):
             self.assertNotIn(text.split()[-1], redact(text), text)
         for text in ("pk-lf-abcdefghijklmnopqrstuvwxyz012345",
                      "phc_abcdefghijklmnopqrstuvwxyz0123456789",
-                     "AC" + "0123456789abcdef0123456789abcdef"):
+                     "AC" + "0" * 32):
             self.assertEqual(redact(text), text)
 
 class TestSamlSentenceAndAccountToolForms(unittest.TestCase):
