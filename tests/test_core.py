@@ -3003,5 +3003,32 @@ class TestRound77Redaction(unittest.TestCase):
                       "node.js: the runtime"):
             self.assertEqual(redact(prose), prose)
 
+    def test_accented_labels_and_session_colon_redact(self):
+        # A precomposed accent leaked whole beside its
+        # combining-accent twin, and the framework session
+        # names leaked with a colon beside their = forms.
+        for text in ("p\u00e0ssword: hunter2secret",
+                     "p\u00e4ssword: hunter2secret",
+                     "t\u00f2ken: hunter2secret",
+                     "s\u00e9cret: hunter2secret",
+                     "\u00e0pi_key: hunter2secret",
+                     "api_k\u00e9y: hunter2secret",
+                     "passw\u00f8rd: hunter2secret",
+                     "p%C3%A0ssword: hunter2secret",
+                     '"p\\u00e0ssword": hunter2secret',
+                     "sess\u00econ: abc123secretvalue",
+                     "session: abc123secretvalue",
+                     "laravel_session: abc123secretvalue",
+                     "connect.sid: abc123secretvalue",
+                     "PHPSESSID: abc123secretvalue"):
+            self.assertNotIn("hunter2secret",
+                             redact(text), text)
+            self.assertNotIn("abc123secretvalue",
+                             redact(text), text)
+        for prose in ("the caf\u00e9 menu is documented",
+                      "session: morning yoga",
+                      "session: expired"):
+            self.assertEqual(redact(prose), prose)
+
 if __name__ == "__main__":
     unittest.main()
