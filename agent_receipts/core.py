@@ -1500,7 +1500,10 @@ _QUOTED_KEY_VALUE = re.compile(
 # The thin and Unicode arrows are the same assignment in
 # a note ("password -> hunter2", "api_key → hunter2",
 # "secret key -> hunter2") and leaked whole beside the
-# fat-arrow form.
+# fat-arrow form. The double, heavy and maps-to arrows
+# ("password ⇒ hunter2", "password ➔ hunter2") and the
+# long thin arrow "password ->> hunter2" (which redacted
+# a ">" as the value) leaked beside the plain arrow.
 _FAT_ARROW_SECRET = re.compile(
     r"""(?i)((?<![A-Za-z0-9_-])(?:["'`]?)(?:[A-Za-z0-9_-]{0,64}"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|"""
@@ -1511,7 +1514,7 @@ _FAT_ARROW_SECRET = re.compile(
     r"""(?:api|access|private|secret) key|client secret|"""
     r"""(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"""
     r"""pin|cvv)(?:[_-][A-Za-z0-9]+)?)(?:["'`]?)"""
-    r"""\s*(?:=>|-->|->|→)\s*)"""
+    r"""\s*(?:=>|-->|->>|->|→|⇒|⟹|➔|➜|↦|⇨)\s*)"""
     # A scheme word is not the value: "auth -> Bearer
     # hunter2" redacted "Bearer" and left the token.
     # A container is not the value either: "auth =>
@@ -1636,13 +1639,21 @@ def redact(text: str) -> str:
     # halves and a bare "key" names no secret on its own.
     # Fold only where an assignment follows, so a path or
     # a sentence naming the file stays prose.
+    # The fullwidth, small-form and dot-leader spellings
+    # of those joiners are the same key again:
+    # "api\uff3fkey:", "api\uff0ekey:", "api\uff0fkey:",
+    # "api\u2022key:" and a tab-joined "api\tkey:" leaked
+    # whole beside the plain dotted form.
     text = re.sub(
         r"(?i)(?<![A-Za-z0-9_-])(api|access|private|client|"
         r"signing|encryption|decryption|master|session|"
         r"shared|consumer|app|application|deploy|ssh|auth|"
         r"server|product|serial|subscription|registration|"
         r"licen[cs]e|activation|preshared|account)"
-        r"[./\u00b7\u2010-\u2014\u2212\uff0d](key)"
+        r"[./\t\u00b7\u2022\u2024\u2010-\u2014\u2017"
+        r"\u2212\u02cd\u2044\u2215\u29f5\u29f8\u3002"
+        r"\u301c\ufe52\ufe63\uff0d\uff0e\uff0f\uff3c"
+        r"\uff3f\uff5c\uff5e\uff61](key)"
         r"(?=[\"']?\s*[:=])",
         lambda m: m.group(1).lower() + "_" + m.group(2).lower(),
         text)
@@ -1871,11 +1882,16 @@ def redact(text: str) -> str:
     # equals are the same separator in another script:
     # "password\ufe55hunter2secret" and the \u2236/\ufe66/
     # \u2254 spellings leaked beside the fullwidth forms.
+    # The modifier, presentation and vertical colons
+    # (\u02f8, \u02d0, \ua789, \ufe13, \u205d) and the
+    # Armenian, Ethiopic and Mongolian colon forms are
+    # the same separator again.
     text = re.sub(
         r"(?i)\b(password|passwd|passphrase|passcode|"
         r"secret|token|api[ _-]?key|access[ _-]?key|"
         r"private[ _-]?key|credentials?)"
-        r"\s*[\ufe55\u2236\ufe66\u2254]\s*"
+        r"\s*[\ufe55\u2236\ufe66\u2254\u02f8\u02d0"
+        r"\ua789\ufe13\u205d\u0589\u1361\u1804]\s*"
         + _cred,
         r"\1=", text)
     # The owner between label and colon is the same
