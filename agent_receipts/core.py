@@ -201,6 +201,12 @@ _SECRET_PATTERNS = [
     re.compile(r"\bhv[sb]\.[A-Za-z0-9_-]{10,}\b"),
     re.compile(r"\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}\b"),
     re.compile(r"\$argon2(?:id|i|d)\$[^\s]+"),
+    # The crypt(3) hashes beside bcrypt/argon2: a bare
+    # $6$/$5$/$1$ shadow entry or a $y$ yescrypt hash
+    # leaked whole, crackable offline at leisure.
+    re.compile(r"\$[156]\$(?:rounds=\d+\$)?[./A-Za-z0-9]{1,16}"
+               r"\$[./A-Za-z0-9]{20,}"),
+    re.compile(r"\$y\$[^$\s]+\$[^$\s]+\$[./A-Za-z0-9]{20,}"),
     # Current provider prefixes whose prefix is the only
     # label: Supabase sb_secret_ (sb_publishable_ stays),
     # PostHog phx_, Linear, Notion, Contentful, Tavily,
@@ -728,6 +734,11 @@ _CLI_SECRET = re.compile(
     r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
     r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
     r"|(\b(?:useradd|usermod)\b[^\r\n]*?\s-p\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    # mkpasswd's positional password leaked beside
+    # htpasswd's and openssl passwd's.
+    r"|(\bmkpasswd\b(?:\s+(?:-[mSRP]\s+\S+|--\w+(?:=\S+)?"
+    r"|-\w+))*\s+)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
 
 
@@ -1356,6 +1367,19 @@ def redact(text: str) -> str:
             r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)",
             r"\1[redacted]", m.group(0)),
         out)
+    # chpasswd reads user:password lines, so the password
+    # sits before the command word as often as after it:
+    # "echo 'admin:hunter2' | chpasswd" and the heredoc
+    # spelling both leaked whole. Gated on the command
+    # name on the same line, so a bare user:word in prose
+    # or a time stays readable.
+    out = re.sub(
+        r"(?i)(\b[\w.-]+:)[^\s'\"]+"
+        r"(?=[^\r\n]*\bchpasswd\b)",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)(\bchpasswd\b[^\r\n]*?\b[\w.-]+:)[^\s'\"]+",
+        r"\1[redacted]", out)
     out = _CLI_SECRET.sub(
         lambda m: next(g for g in m.groups() if g) + "[redacted]", out)
     out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
