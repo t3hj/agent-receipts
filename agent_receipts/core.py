@@ -546,7 +546,11 @@ def read_receipts(root: Path) -> list[dict]:
     if not path.exists():
         return []
     receipts = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    # utf-8-sig: an editor's byte-order mark is not a
+    # corrupt ledger, and refusing it named no receipt.
+    for number, line in enumerate(
+            path.read_text(encoding="utf-8-sig").splitlines(),
+            start=1):
         if not line.strip():
             continue
         def _no_duplicates(pairs):
@@ -569,6 +573,12 @@ def read_receipts(root: Path) -> list[dict]:
             receipt = json.loads(
                 line, object_pairs_hook=_no_duplicates,
                 parse_constant=_no_constants)
+        except RecursionError as exc:
+            # A line nested thousands deep crashed verify()
+            # with a traceback instead of failing it.
+            raise ValueError(
+                f"{path} line {number}: not valid JSON "
+                f"(nested too deeply)") from exc
         except ValueError as exc:
             raise ValueError(
                 f"{path} line {number}: not valid JSON "
@@ -628,13 +638,20 @@ def _is_int(value) -> bool:
 
 
 def _has_surrogate(value) -> bool:
-    if isinstance(value, str):
-        return any(0xD800 <= ord(char) <= 0xDFFF for char in value)
-    if isinstance(value, dict):
-        return any(_has_surrogate(k) or _has_surrogate(v)
-                   for k, v in value.items())
-    if isinstance(value, list):
-        return any(_has_surrogate(item) for item in value)
+    # Iterative: a deeply nested hand-built value crashed
+    # record()/verify() on recursion instead of failing.
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if any(0xD800 <= ord(char) <= 0xDFFF
+                   for char in item):
+                return True
+        elif isinstance(item, dict):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            stack.extend(item)
     return False
 
 
@@ -879,6 +896,18 @@ def _flat(text: str) -> str:
 
 
 def markdown_summary(receipt: dict) -> str:
+    # A hand-built corrupt shape is summarised as the empty
+    # receipt it is, not a traceback: a string receipt, a
+    # string git, tests=123 and a bare-string verified_urls
+    # (iterated one character per "Verified live" line) all
+    # crashed or forged lines here.
+    if not isinstance(receipt, dict):
+        receipt = {}
+
+    def _list(field):
+        value = receipt.get(field)
+        return value if isinstance(value, list) else []
+
     # Index and hash are flattened like every other field:
     # a hand-built dict carrying a newline in either forged
     # extra headings in the summary a reviewer reads.
@@ -886,26 +915,31 @@ def markdown_summary(receipt: dict) -> str:
              f"{_flat(receipt.get('title', 'untitled'))}", ""]
     if receipt.get("summary"):
         lines += [_flat(receipt["summary"]), ""]
-    git = receipt.get("git") or {}
+    git = receipt.get("git")
+    if not isinstance(git, dict):
+        git = {}
     if git.get("head"):
         # Flattened like every other field: verify() now insists
         # on a hex head, but a summary built directly from a
         # dict must not let one break out of the backticks.
         lines.append(f"- Head commit: `{_flat(str(git['head'])[:12])}`")
-    if git.get("changed_files"):
-        lines.append(f"- Files changed: {len(git['changed_files'])}")
-    for t in receipt.get("tests", []):
+    changed = git.get("changed_files")
+    if isinstance(changed, list) and changed:
+        lines.append(f"- Files changed: {len(changed)}")
+    for t in _list("tests"):
         if not isinstance(t, dict):
             continue
         code = t.get("exit_code")
-        mark = "passed" if code == 0 else \
-            f"FAILED (exit {_flat(code)})"
+        # True == 1 and False == 0: a boolean exit code is
+        # corrupt, not a pass.
+        mark = "passed" if _is_int(code) and code == 0 else \
+            f"FAILED (exit {_flat(code) if _is_int(code) else '?'})"
         lines.append(f"- Test `{_flat(t.get('command', ''))}`: {mark}")
-    for url in receipt.get("verified_urls", []):
+    for url in _list("verified_urls"):
         lines.append(f"- Verified live: {_flat(url)}")
-    for claim in receipt.get("claims", []):
+    for claim in _list("claims"):
         lines.append(f"- Claim: {_flat(claim)}")
-    for item in receipt.get("unverified", []):
+    for item in _list("unverified"):
         lines.append(f"- Not verified: {_flat(item)}")
     if receipt.get("approver"):
         lines.append(f"- Approved by: {_flat(receipt['approver'])}")

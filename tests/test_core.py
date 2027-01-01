@@ -619,6 +619,36 @@ class TestSurrogateReceipts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 record(root, title="x\ud800")
 
+    def test_deeply_nested_and_bom_ledgers_fail_or_read_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record(root, title="ok")
+            path = ledger_path(root)
+            good = path.read_bytes()
+            # An editor's byte-order mark is not corruption.
+            path.write_bytes(b"\xef\xbb\xbf" + good)
+            ok, _problems = verify(root)
+            self.assertTrue(ok)
+            # A line nested thousands deep fails verification
+            # instead of crashing it with RecursionError.
+            path.write_text(
+                '{"a":' * 10000 + "1" + "}" * 10000 + "\n")
+            ok, problems = verify(root)
+            self.assertFalse(ok)
+            self.assertTrue(any("nested" in p for p in problems))
+
+    def test_summary_of_corrupt_shapes_does_not_crash(self):
+        for bad in ("notadict", {"git": "x"}, {"tests": 123},
+                    {"unverified": 5},
+                    {"verified_urls": "https://x"},
+                    {"claims": {"a": 1}}):
+            summary = markdown_summary(bad)
+            self.assertIn("Receipt #", summary)
+            self.assertNotIn("Verified live: h", summary)
+        summary = markdown_summary(
+            {"tests": [{"command": "x", "exit_code": False}]})
+        self.assertIn("FAILED (exit ?)", summary)
+
 
 class TestShortCredentialNames(unittest.TestCase):
     def test_pin_cvv_and_code_keys_redact(self):
