@@ -853,6 +853,26 @@ class TestSpaceSeparatedSecrets(unittest.TestCase):
                      "password manager app"):
             self.assertEqual(redact(text), text)
 
+class TestBareCredentialShapes(unittest.TestCase):
+    def test_bare_keys_hashes_and_query_names_redact(self):
+        for text in (
+                "AGE-SECRET-KEY-1" + "Q" * 58,
+                "hvs.CAESIJ1234567890abcdefghij",
+                "$2b$12$" + "a" * 53,
+                "https://h/p?pass=hunter2secret",
+                "https://h/p?bearer=abc123secret",
+                "https://h/p?csrf=abc123secret",
+                "salt=abc123secretvalue",
+                "-----BEGIN SSH2 ENCRYPTED PRIVATE KEY-----\n"
+                "abcsecretmaterial\n"
+                "-----END SSH2 ENCRYPTED PRIVATE KEY-----",
+                "seed: abandon ability able about above absent"):
+            cleaned = redact(text)
+            for leaked in ("QQQQ", "CAESIJ", "hunter2",
+                           "abc123secret", "abcsecretmaterial",
+                           "abandon"):
+                self.assertNotIn(leaked, cleaned, text)
+
 
 if __name__ == "__main__":
     unittest.main()

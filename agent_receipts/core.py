@@ -63,7 +63,8 @@ _SECRET_PATTERNS = [
                # are the same credential under those names.
                r"account[_-]?key|shared[_-]?access[_-]?"
                r"(?:key|signature)|signature|sig|jwt|"
-               r"consumer[_-]?key|hmac(?:[_-]?key)?)"
+               r"consumer[_-]?key|hmac(?:[_-]?key)?|"
+               r"salt|csrf|xsrf|ticket|bearer|pass)"
                r"\s*[:=]\s*\S+"),
     # A card PIN/CVV and the one-time codes are credentials
     # with short names: pin=, cvv=, security_code=,
@@ -99,6 +100,13 @@ _SECRET_PATTERNS = [
     # JSON web tokens: three base64url parts, header starts with eyJ.
     re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
     re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+    # An age secret key, a Vault token and a password hash
+    # are bare credentials with recognisable shapes and no
+    # label for the key patterns to match.
+    re.compile(r"\bAGE-SECRET-KEY-1[0-9A-Z]{50,}\b"),
+    re.compile(r"\bhv[sb]\.[A-Za-z0-9_-]{10,}\b"),
+    re.compile(r"\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}\b"),
+    re.compile(r"\$argon2(?:id|i|d)\$[^\s]+"),
 ]
 # Any scheme, not just http: a database or queue connection string
 # (postgres://user:pass@host, redis://:pass@host) carries the same
@@ -119,7 +127,13 @@ _URL_QUERY_SECRET = re.compile(
     r"token|secret|password|sig|signature|x-amz-signature|"
     r"refresh|authtoken|auth_token|access-token|refresh-token|"
     r"x-goog-signature|jsessionid|sessionid|"
-    r"x-amz-credential|x-amz-security-token)=)[^&#;\s]+")
+    r"x-amz-credential|x-amz-security-token|"
+    # ?pass=, ?bearer=, ?csrf= and friends publish the
+    # same credential as ?password= did.
+    r"pass|bearer|csrf|xsrf|session_cookie|auth_cookie|"
+    r"ticket|hmac|salt|samlresponse|oauth_verifier|"
+    r"appkey|consumerkey|dbpass|sharedaccesssignature|"
+    r"policy)=)[^&#;\s]+")
 # The whole header value, whatever the scheme: ApiKey, SSWS and
 # Hawk headers carried their credential past a pattern that
 # only knew Basic/Bearer/Token/Digest/Negotiate, and a Digest
@@ -198,8 +212,8 @@ _XML_VALUE_SECRET = re.compile(
 # BEGIN marker with no END redacts to the end of the text —
 # over-redacting a summary beats publishing half a key.
 _PRIVATE_KEY = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"
-    r"(?:.*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|.*)",
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
+    r"(?:.*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|.*)",
     re.S | re.I)
 
 # A passphrase is several words: "password: correct horse
@@ -251,7 +265,7 @@ _CLI_SECRET = re.compile(
     r"|(\b(?:pin|otp|cvv2?|cvc|passcode|"
     r"verification code|security code|auth code|"
     r"2fa code|one[- ]time code)\s+is\s+)\S+"
-    r"|(\b(?:seed phrase|recovery phrase|mnemonic)"
+    r"|(\b(?:seed phrase|recovery phrase|mnemonic|seed)"
     r"\s*(?:is\s+|[:=]\s*))[^\r\n]+"
     # "the secret is ...", "api key is ..." and friends:
     # only the password spelling of the sentence was read.
