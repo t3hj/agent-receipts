@@ -1460,5 +1460,38 @@ class TestBareProviderTokens(unittest.TestCase):
         text = "channel https://discord.com/channels/123/456"
         self.assertEqual(redact(text), text)
 
+    def test_trigger_inngest_and_friends_redact(self):
+        # Trigger.dev/Inngest/Paddle/Apify/Kaggle/W&B/
+        # Sonar/CircleCI/RubyGems/PubNub-secret/Matrix/
+        # Figma/Jina/GitBook/Telnyx/Statsig tokens and an
+        # Ansible Vault header leaked bare; the PubNub
+        # publish/subscribe keys stay.
+        for text in (
+                "trigger tr_prod_abcdefghijklmnopqrstuvwxyz123456",
+                "trigger tr_dev_abcdefghijklmnopqrstuvwxyz123456",
+                "inngest signkey-prod-abcdefghijklmnopqrstuvwxyz",
+                "paddle pdl_live_apikey_abcdefghijklmnopqrstuvwxyz1234",
+                "paddle pdl_sdbx_apikey_abcdefghijklmnopqrstuvwxyz1234",
+                "apify apify_api_abcdefghijklmnopqrstuvwxyz12345",
+                "kaggle KGAT_abcdefghijklmnopqrstuvwxyz123456",
+                "wandb wandb_v1_abcdefghijklmnopqrstuvwxyz1234567890",
+                "sonar squ_0123456789abcdef0123456789abcdef01234567",
+                "sonar sqa_0123456789abcdef0123456789abcdef01234567",
+                "circle CCIPAT_abcdefghijklmnopqrstuvwxyz123456",
+                "gems rubygems0123456789abcdef0123456789abcdef01234567",
+                "pubnub sec-c-12345678-1234-1234-1234-123456789abc",
+                "matrix syt_dXNlcg_abcdefghijklmnopqrstuvwxyz_123456",
+                "figma figd_abcdefghijklmnopqrstuvwxyz1234567890",
+                "jina jina_abcdefghijklmnopqrstuvwxyz123456",
+                "gitbook gb_api_abcdefghijklmnopqrstuvwxyz123456",
+                "telnyx KEY0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZab",
+                "statsig secret-abcdefghijklmnopqrstuvwxyz123456",
+                "vault $ANSIBLE_VAULT;1.1;AES256"):
+            self.assertNotIn(text.split()[-1], redact(text), text)
+        for text in ("pub-c-12345678-1234-1234-1234-123456789abc",
+                     "sub-c-12345678-1234-1234-1234-123456789abc",
+                     "secret-keeping is documented"):
+            self.assertEqual(redact(text), text)
+
 if __name__ == "__main__":
     unittest.main()

@@ -243,6 +243,26 @@ _SECRET_PATTERNS = [
                r"(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{14}\b"),
     re.compile(r"\b(?:ak|as)-[A-Za-z0-9]{20,}\b"),
     re.compile(r"\boauth:[a-z0-9]{25,}\b"),
+    # More bare tokens whose prefix is the only label:
+    # Trigger.dev, Inngest signing keys, Paddle API keys,
+    # Apify, Kaggle, Weights & Biases, Sonar, CircleCI,
+    # RubyGems, PubNub's secret key (pub-c-/sub-c- stay),
+    # Matrix access tokens, Figma, Jina, GitBook, Telnyx
+    # and Statsig server secrets all leaked whole, as did
+    # an Ansible Vault header.
+    re.compile(r"\b(?:tr_(?:prod|dev)_|signkey-(?:prod|test)-|"
+               r"pdl_(?:live|sdbx)_apikey_|apify_api_|KGAT_|"
+               r"wandb_v1_|CCIPAT_|figd_|jina_|gb_api_|syt_)"
+               r"[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bsq[apu]_[0-9a-f]{40}\b"),
+    re.compile(r"\brubygems[0-9a-f]{32,}\b"),
+    re.compile(r"\bsec-c-[0-9a-f-]{20,}\b"),
+    re.compile(r"\bKEY(?=[A-Za-z0-9]{32,}\b)"
+               r"(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Z])"
+               r"[A-Za-z0-9]{32,}\b"),
+    re.compile(r"\bsecret-[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\$ANSIBLE_VAULT;[0-9.]+;AES256"
+               r"(?:;[A-Za-z0-9_\-]+)?"),
     # A Fly.io macaroon carries its scheme as the label:
     # "FlyV1 fm1_..." leaked both halves.
     re.compile(r"\bFlyV1\s+[A-Za-z0-9_\-]{8,}\b"),
