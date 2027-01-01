@@ -1342,5 +1342,17 @@ class TestCliShortFlagPasswords(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestAtlassianTokenChecksum(unittest.TestCase):
+    def test_token_with_checksum_redacts_whole(self):
+        # The keep-the-key replacement read the token's
+        # trailing "=checksum" as a key=value assignment and
+        # kept the whole token as the "key".
+        text = ("jira ATATT3xFfGF0abcdefghijklmnopqrstuvwx"
+                "=ABCD1234")
+        self.assertEqual(redact(text), "jira [redacted]")
+        # Key names still survive for real assignments.
+        self.assertEqual(redact("api_key=hunter2secret"),
+                         "api_key=[redacted]")
+
 if __name__ == "__main__":
     unittest.main()

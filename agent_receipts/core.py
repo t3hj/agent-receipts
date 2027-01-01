@@ -193,6 +193,14 @@ _SECRET_PATTERNS = [
     re.compile(r"\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\b"),
     re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{87,88}\b"),
 ]
+# The key=value shapes above, told apart from the bare-token
+# shapes by the separator they require. The replacement
+# below keeps the key name only for these: deciding from
+# the matched text alone read an Atlassian token's trailing
+# "=checksum" as a key=value assignment and kept the whole
+# token as the "key", writing the credential to the ledger.
+_KEY_VALUE_PATTERNS = frozenset(
+    pat for pat in _SECRET_PATTERNS if r"\s*[:=]" in pat.pattern)
 # Any scheme, not just http: a database or queue connection string
 # (postgres://user:pass@host, redis://:pass@host) carries the same
 # password and was written to the ledger in full.
@@ -976,15 +984,16 @@ def redact(text: str) -> str:
     out = _BEARER.sub("Bearer [redacted]", out)
     out = _BASIC.sub("Basic [redacted]", out)
     for pat in _SECRET_PATTERNS:
-        # Keep the key name for key=value shapes only: a
-        # Telegram token's colon kept its bot id as the
-        # "key" in front of the redaction.
-        out = pat.sub(
-            lambda m: m.group(0).split("=")[0].split(":")[0]
-            + "=[redacted]"
-            if re.match(r"[A-Za-z_][A-Za-z0-9_-]*\s*[:=]",
-                        m.group(0))
-            else "[redacted]", out)
+        # Keep the key name for key=value shapes only (see
+        # _KEY_VALUE_PATTERNS): a Telegram token's colon kept
+        # its bot id as the "key", and an Atlassian token's
+        # "=checksum" kept the whole token.
+        if pat in _KEY_VALUE_PATTERNS:
+            out = pat.sub(
+                lambda m: m.group(0).split("=")[0].split(":")[0]
+                + "=[redacted]", out)
+        else:
+            out = pat.sub("[redacted]", out)
     return _redact_payment(out)
 
 
