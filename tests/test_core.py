@@ -2160,5 +2160,125 @@ class TestDeployAndDatabaseToolForms(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestWindowsSqlAndLedgerForms(unittest.TestCase):
+    def test_positional_and_stdin_secrets_redact(self):
+        for text in (
+                r"net use \\server\share /user:admin hunter2secret",
+                "schtasks /create /tn job /ru admin "
+                "/rp hunter2secret /tr calc",
+                r"psexec \\host -u admin -p hunter2secret cmd",
+                "winrs -r:host -u:admin -p:hunter2secret cmd",
+                "7z a -p hunter2secret archive.7z file.txt",
+                "pdftk in.pdf output out.pdf user_pw hunter2secret "
+                "owner_pw hunter2secret",
+                "db.example.com:5432:app:admin:hunter2secret",
+                "codecov -t hunter2secret",
+                "CREATE USER 'admin'@'%' IDENTIFIED BY "
+                "'hunter2secret';",
+                'db.auth("admin", "hunter2secret")',
+                "CONFIG SET requirepass hunter2secret",
+                "userPassword:: aHVudGVyMnNlY3JldA==",
+                "kadmin.local -q 'addprinc -pw hunter2secret admin'",
+                "echo -e 'hunter2secret\\nhunter2secret' "
+                "| passwd admin",
+                "printf 'hunter2secret' | gpg --batch "
+                "--passphrase-fd 0 -c file",
+                'new NetworkCredential("admin", "hunter2secret")',
+                'DriverManager.getConnection(url, "admin", '
+                '"hunter2secret")',
+                'user = "admin:hunter2secret"',
+                "ck_" + "a1b2c3d4" * 5,
+                "sk.eyJ1IjoiYSIsImEiOiJjbCJ9."
+                "abcdefghijklmnopqrstuv",
+                "admin:$apr1$hfT7jp2q$AbCdEfGhIjKlMnOpQrStUv:"
+                "1000:1000::/home/admin:/bin/bash",
+                "dockerconfigjson: hunter2secret",
+                "tls.key: hunter2secret",
+                "id_rsa: hunter2secret"):
+            self.assertNotIn("hunter2secret", redact(text), text)
+            self.assertNotIn("aHVudGVyMnNlY3JldA==",
+                             redact(text), text)
+        for text in (
+                "echo hello | passwd --help",
+                "gpg --passphrase-fd 0 -c file",
+                "pk.eyJ1IjoiYSIsImEiOiJjbCJ9."
+                "abcdefghijklmnopqrstuv",
+                "tls.crt: public-cert",
+                "client-certificate-data: public-cert"):
+            self.assertEqual(redact(text), text)
+
+    def test_key_blocks_redact(self):
+        text = ("-----BEGIN OpenVPN Static key V1-----\n"
+                "hunter2secret\n"
+                "-----END OpenVPN Static key V1-----")
+        self.assertNotIn("hunter2secret", redact(text))
+        text = ("Public-Lines: 6\nAAAAB3NzaC1yc2E=\n"
+                "Private-Lines: 14\nhunter2secretmaterial\n"
+                "Private-MAC: abc123def")
+        out = redact(text)
+        self.assertNotIn("hunter2secretmaterial", out)
+        self.assertNotIn("abc123def", out)
+        self.assertIn("AAAAB3NzaC1yc2E=", out)
+
+    def test_long_token_redacts_without_quadratic_scan(self):
+        # A 20,000-character token took minutes when the
+        # compound-key patterns retried at every offset.
+        text = "x" * 20000 + " password=hunter2secret"
+        self.assertNotIn("hunter2secret", redact(text))
+
+    def test_ledger_path_and_timestamp_spoofs_fail(self):
+        import os
+        from agent_receipts.core import canonical
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaises(ValueError):
+                record(root / "missing", title="t")
+            (root / "afile").write_text("x")
+            with self.assertRaises(ValueError):
+                record(root / "afile", title="t")
+            ledger = root / ".agent-receipts"
+            ledger.mkdir()
+            os.symlink("receipts.jsonl",
+                       ledger / "receipts.jsonl")
+            with self.assertRaises(ValueError):
+                record(root, title="t")
+            ok, _ = verify(root)
+            self.assertFalse(ok)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record(root, title="one")
+            record(root, title="two")
+            receipts = read_receipts(root)
+            receipts[1]["timestamp"] = \
+                "2000-01-01T00:00:00+00:00"
+            receipts[1]["hash"] = receipt_hash(receipts[1])
+            ledger_path(root).write_text(
+                "".join(canonical(r) + "\n" for r in receipts))
+            ok, problems = verify(root)
+            self.assertFalse(ok)
+            self.assertTrue(any("backwards" in p
+                                for p in problems))
+            receipts[1]["timestamp"] = \
+                "2999-01-01T00:00:00+00:00"
+            receipts[1]["hash"] = receipt_hash(receipts[1])
+            ledger_path(root).write_text(
+                "".join(canonical(r) + "\n" for r in receipts))
+            ok, problems = verify(root)
+            self.assertFalse(ok)
+            self.assertTrue(any("future" in p
+                                for p in problems))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record(root, title="one")
+            receipts = read_receipts(root)
+            receipts[0]["git"]["changed_files"] = \
+                ["/home/someone/.ssh/id_rsa"]
+            receipts[0]["hash"] = receipt_hash(receipts[0])
+            ledger_path(root).write_text(
+                canonical(receipts[0]) + "\n")
+            ok, _ = verify(root)
+            self.assertFalse(ok)
+
+
 if __name__ == "__main__":
     unittest.main()
