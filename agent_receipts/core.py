@@ -131,18 +131,33 @@ _SECRET_PATTERNS = [
     # The http and protocol-relative spellings are the same
     # posting credential: only https was read, so an
     # http:// Discord/Slack/Telegram/Teams webhook leaked
-    # whole beside its https twin.
-    re.compile(r"(?:https?:)?//hooks\.slack\.com/\S+"),
+    # whole beside its https twin. Case, a trailing-dot
+    # host, an explicit port, a bare host with no scheme,
+    # userinfo in front of the host, the office365 and
+    # slack-gov hosts are the same credential again: an
+    # HTTPS://DISCORD.COM/API/WEBHOOKS/... URL, a
+    # hooks.slack.com:443/... URL, a schemeless
+    # discord.com/api/webhooks/... paste and an
+    # outlook.office365.com webhook all leaked whole, and
+    # userinfo redaction left the webhook path behind it.
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+               r"hooks\.slack(?:-gov)?\.com\.?(?::\d+)?/\S+"),
     # The canary/ptb Discord hosts and the versioned
     # /api/v10/webhooks/ path are the same posting
     # credential, and a Telegram bot API URL carries the
     # bot token behind "bot", where the bare-token
     # pattern's word boundary cannot see it.
-    re.compile(r"(?:https?:)?//(?:[a-z]+\.)?(?:discord\.com|"
-               r"discordapp\.com)/api/(?:v\d+/)?webhooks/\S+"),
-    re.compile(r"(?:https?:)?//api\.telegram\.org/bot\S+"),
-    re.compile(r"(?:https?:)?//[A-Za-z0-9.-]*\.webhook\.office\.com/\S+"),
-    re.compile(r"(?:https?:)?//outlook\.office\.com/webhook/\S+"),
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+               r"(?:[a-z]+\.)?(?:discord\.com|discordapp\.com)"
+               r"\.?(?::\d+)?/api/(?:v\d+/)?webhooks/\S+"),
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+               r"api\.telegram\.org\.?(?::\d+)?/bot\S+"),
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+               r"[A-Za-z0-9.-]*\.webhook\.office(?:365)?\.com"
+               r"\.?(?::\d+)?/\S+"),
+    re.compile(r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+               r"outlook\.office(?:365)?\.com\.?(?::\d+)?"
+               r"/webhook/\S+"),
     # AKIA is the long-lived AWS key id; ASIA (temporary),
     # ABIA and ACCA are the same shape and leaked.
     re.compile(r"\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b"),
@@ -1094,10 +1109,14 @@ def redact(text: str) -> str:
         r"\1[redacted]", out)
     # Zapier/Make/IFTTT webhook URLs are posting
     # credentials in path form, like Slack/Discord above.
+    # Only the https spelling was read, so the http,
+    # protocol-relative, bare-host, uppercase, trailing-dot
+    # and explicit-port forms leaked whole beside it.
     out = re.sub(
-        r"https://hooks\.zapier\.com/\S+"
-        r"|https://hook\.[A-Za-z0-9.-]*\.make\.com/\S+"
-        r"|https://maker\.ifttt\.com/\S+",
+        r"(?i)\b(?:https?:)?(?://)?(?:[^/@\s]+@)?"
+        r"(?:hooks\.zapier\.com|maker\.ifttt\.com"
+        r"|hook\.[A-Za-z0-9.-]*\.make\.com)"
+        r"\.?(?::\d+)?/\S+",
         "[redacted]", out)
     out = _AUTH_HEADER.sub(r"\1[redacted]", out)
     out = _COOKIE.sub(

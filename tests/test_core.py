@@ -1481,6 +1481,41 @@ class TestBareProviderTokens(unittest.TestCase):
         text = "channel http://discord.com/channels/123/456"
         self.assertEqual(redact(text), text)
 
+    def test_webhook_host_spellings_redact(self):
+        # Case, a trailing-dot host, an explicit port, a
+        # bare host, userinfo, the office365/slack-gov
+        # hosts and the http Zapier/Make/IFTTT forms are
+        # the same posting credential as the https twin.
+        for text in (
+                "hook HTTPS://DISCORD.COM/API/WEBHOOKS/"
+                "123456/abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook https://hooks.slack.com./services/T123/"
+                "B123/abcdefghijklmnopqrstuvwxyz",
+                "hook https://discord.com:443/api/webhooks/"
+                "123456/abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook discord.com/api/webhooks/123456/"
+                "abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook hooks.slack.com/services/T123/B123/"
+                "abcdefghijklmnopqrstuvwxyz",
+                "hook https://user:pass@hooks.slack.com/"
+                "services/T123/B123/abcdefghijklmnopqrstuvwxyz",
+                "hook https://outlook.office365.com/webhook/"
+                "abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook https://tenant.webhook.office365.com/"
+                "webhookb2/abcdefghijklmnopqrstuvwxyz0123456789",
+                "hook https://hooks.slack-gov.com/services/"
+                "T123/B123/abcdefghijklmnopqrstuvwxyz",
+                "hook http://hooks.zapier.com/hooks/catch/"
+                "123456/abcdefghijklmnopqrstuvwxyz",
+                "hook //maker.ifttt.com/trigger/x/with/key/"
+                "abcdefghijklmnopqrstuvwxyz",
+                "hook hook.eu1.make.com/"
+                "abcdefghijklmnopqrstuvwxyz0123456789"):
+            self.assertNotIn("abcdefghijklmnopqrstuvwxyz",
+                             redact(text), text)
+        text = "channel https://discord.com/channels/123/456"
+        self.assertEqual(redact(text), text)
+
     def test_trigger_inngest_and_friends_redact(self):
         # Trigger.dev/Inngest/Paddle/Apify/Kaggle/W&B/
         # Sonar/CircleCI/RubyGems/PubNub-secret/Matrix/
