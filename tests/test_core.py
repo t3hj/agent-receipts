@@ -1776,6 +1776,16 @@ class TestCliFlagAndBareCodeForms(unittest.TestCase):
                            "exit_code": 0}])
             self.assertTrue(verify(root)[0])
 
+    def test_non_string_head_anchor_fails_not_crashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record(root, title="t")
+            for anchor in (123, b"x" * 64, ["a" * 64]):
+                ok, problems = verify(root, expect_head=anchor)
+                self.assertFalse(ok)
+                self.assertTrue(any("expected head" in p
+                                    for p in problems))
+
 
 if __name__ == "__main__":
     unittest.main()
