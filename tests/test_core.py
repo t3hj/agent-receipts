@@ -1514,5 +1514,29 @@ class TestBareProviderTokens(unittest.TestCase):
                      "secret-keeping is documented"):
             self.assertEqual(redact(text), text)
 
+    def test_gateway_database_and_oauth_tokens_redact(self):
+        # Vercel AI Gateway, a Neon password, Daytona,
+        # Voyage, PayPal, Dropbox, legacy LangSmith,
+        # Infisical, LaunchDarkly and Figma OAuth tokens
+        # leaked bare; public keys and a Twilio SID stay.
+        for text in (
+                "vercel vck_abcdefghijklmnopqrstuvwxyz012345",
+                "neon npg_abcdefghijklmnopqrstuvwxyz012345",
+                "daytona dtn_abcdefghijklmnopqrstuvwxyz012345",
+                "voyage pa-abcdefghijklmnopqrstuvwxyz0123456789",
+                "paypal A21AAabcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "dropbox sl.Babcdefghijklmnopqrstuvwxyz0123456789abcdefghij",
+                "langsmith ls__abcdefghijklmnopqrstuvwxyz012345",
+                "infisical st.abcdefghijklmnopqrstuvwxyz."
+                "abcdefghijklmnopqrstuvwxyz012345",
+                "launchdarkly api-12345678-1234-1234-1234-"
+                "1234567890ab",
+                "figma figu_abcdefghijklmnopqrstuvwxyz012345"):
+            self.assertNotIn(text.split()[-1], redact(text), text)
+        for text in ("pk-lf-abcdefghijklmnopqrstuvwxyz012345",
+                     "phc_abcdefghijklmnopqrstuvwxyz0123456789",
+                     "AC" + "0123456789abcdef0123456789abcdef"):
+            self.assertEqual(redact(text), text)
+
 if __name__ == "__main__":
     unittest.main()

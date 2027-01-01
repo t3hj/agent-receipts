@@ -265,6 +265,25 @@ _SECRET_PATTERNS = [
                r"(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Z])"
                r"[A-Za-z0-9]{32,}\b"),
     re.compile(r"\bsecret-[A-Za-z0-9]{20,}\b"),
+    # More bare tokens whose prefix is the only label:
+    # Vercel AI Gateway (vck_), a Neon database password
+    # (npg_), Daytona (dtn_), Voyage AI (pa-), a PayPal
+    # access token (A21AA...), a Dropbox token (sl....),
+    # a legacy LangSmith key (ls__), an Infisical service
+    # token (st.<id>.<secret>), a LaunchDarkly API token
+    # (api-<uuid>) and a Figma OAuth token (figu_) all
+    # leaked whole. A Langfuse/PostHog public key
+    # (pk-lf-/phc_) and a Twilio account SID (AC...) are
+    # identifiers meant to be published and stay.
+    re.compile(r"\b(?:vck_|npg_|dtn_|figu_|ls__)"
+               r"[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bpa-[A-Za-z0-9_\-]{20,}\b"),
+    re.compile(r"\bA21AA[A-Za-z0-9_\-]{20,}\b"),
+    re.compile(r"\bsl\.[A-Za-z0-9_\-]{20,}\b"),
+    re.compile(r"\bst\.[A-Za-z0-9_\-]{8,}\."
+               r"[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bapi-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
+               r"[0-9a-f]{4}-[0-9a-f]{12}\b"),
     re.compile(r"\$ANSIBLE_VAULT;[0-9.]+;AES256"
                r"(?:;[A-Za-z0-9_\-]+)?"),
     # A Fly.io macaroon carries its scheme as the label:
