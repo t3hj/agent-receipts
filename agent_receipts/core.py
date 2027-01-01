@@ -207,7 +207,7 @@ _PRIVATE_KEY = re.compile(
 # an unquoted key (token="two words") leaked its second word
 # the same way.
 _PASSPHRASE = re.compile(
-    r"(?i)\b((?:password|passwd|passphrase|pwd)\s*:\s*)[^\r\n]+")
+    r"(?i)\b((?:password|passwd|passphrase|pwd)[\"']?\s*:\s*)[^\r\n]+")
 _QUOTED_VALUE = re.compile(
     r"""(?i)([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
@@ -260,7 +260,12 @@ _CLI_SECRET = re.compile(
     # The spaced key with a colon: "access key: ..." had
     # neither the key=value shape nor the sentence form.
     r"|(\b(?:api key|access key|private key|signing key|"
-    r"client secret)\s*[:=]\s*)\S+")
+    r"client secret)\s*[:=]\s*)\S+"
+    # Plural backup/recovery codes are a list, not one
+    # word: "backup codes: 1234-5678 9012-3456" leaked
+    # whole beside the singular recovery_code= form.
+    r"|(\b(?:backup|recovery) codes?\s*"
+    r"(?:is|are|[:=]|(?=\d))\s*)[^\r\n]+")
 
 
 # A labelled one-time code, however it is spaced: the
@@ -454,6 +459,36 @@ def redact(text: str) -> str:
         r"""(["'])((?:\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}"""
         r"""|[^"'\\])+)\1(?=\s*[:=])""",
         _fold_escaped_key, text)
+    # An encoded key or separator is the same assignment:
+    # "pass&#119;ord=", "&quot;password&quot;:",
+    # "pass%77ord=" and "password%3D..." hid the key or the
+    # separator from every pattern while any HTML/URL reader
+    # decoded them. Fullwidth punctuation ("password\uff1d",
+    # "password\uff1a") is the same trick in another script.
+    # Decode only when the result names a secret, so encoded
+    # prose elsewhere stays as written.
+    import html as _html
+    from urllib.parse import unquote as _unquote
+
+    def _fold_encoded_key(match):
+        token = match.group(0)
+        decoded = _unquote(_html.unescape(token))
+        if re.search(
+                r"(?i)password|passwd|passphrase|passcode|"
+                r"secret|token|api[_-]?key|access[_-]?key|"
+                r"private[_-]?key|credential|auth|session|"
+                r"cookie|otp|pin|cvv", decoded):
+            return decoded
+        return token
+
+    text = re.sub(
+        r"[A-Za-z0-9_&;#%-]+(?=\s*[:=])", _fold_encoded_key, text)
+    text = re.sub(
+        r"(?i)([A-Za-z0-9_-]*(?:password|passwd|passphrase|"
+        r"secret|token|api[_-]?key|access[_-]?key|"
+        r"private[_-]?key|credential)[A-Za-z0-9_-]*)"
+        r"(?:%3[da]|\uff1d|\uff1a)",
+        r"\1=", text)
     # A YAML block scalar puts the secret on the following
     # indented lines: "password: >\n  hunter2" redacted the
     # ">" and left the password under it.

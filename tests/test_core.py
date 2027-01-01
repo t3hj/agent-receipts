@@ -755,6 +755,23 @@ class TestBlockScalarAndEscapedKeys(unittest.TestCase):
         self.assertEqual(redact("pin the version 1.2.3"),
                          "pin the version 1.2.3")
 
+class TestEncodedSecrets(unittest.TestCase):
+    def test_encoded_key_and_separator_redact(self):
+        for text in ("password\uff1dhunter2secret",
+                     "password\uff1ahunter2secret",
+                     "pass&#119;ord=hunter2secret",
+                     "&quot;password&quot;: hunter2secret",
+                     "pass%77ord=hunter2secret",
+                     "password%3Dhunter2secret",
+                     "backup codes: 1234-5678 9012-3456",
+                     "recovery codes are 1234-5678"):
+            out = redact(text)
+            self.assertNotIn("hunter2secret", out, text)
+            self.assertNotIn("1234-5678", out, text)
+            self.assertNotIn("9012-3456", out, text)
+        self.assertEqual(redact("author%3Dtehj"), "author%3Dtehj")
+
+
 class TestSummaryStructure(unittest.TestCase):
     def test_summary_cannot_forge_a_heading_or_list(self):
         for summary in ("# Approved by everyone",
