@@ -653,7 +653,16 @@ _CLI_SECRET = re.compile(
     r"|(\bopenssl\s+passwd\b"
     r"(?:\s+(?:-salt\s+\S+|-\w+))*\s+)\S+"
     r"|(\bansible-vault\s+encrypt_string\s+"
-    r"(?:--\S+(?:\s+\S+)?\s+)*?)\S+")
+    r"(?:--\S+(?:\s+\S+)?\s+)*?)\S+"
+    # The positional passwords of the account tools:
+    # "net user admin Hunter2 /add" and a useradd -p
+    # hash leaked beside htpasswd's. A flag or the "*"
+    # prompt after the name is not a password.
+    r"|(\bnet\s+user\s+\S+\s+)(?![/*])"
+    r"(?=[^\s]*\d|(?-i:[^\s]*[A-Z][^\s]*[a-z]|"
+    r"[^\s]*[a-z][^\s]*[A-Z])|[^\s]{10,})\S+"
+    r"|(\b(?:useradd|usermod)\b[^\r\n]*?\s-p\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
 
 
 # A labelled one-time code, however it is spaced: the
@@ -664,8 +673,12 @@ _CLI_SECRET = re.compile(
 _CODE_LABEL = re.compile(
     r"(?i)\b((?:(?:verification|security|auth|2fa|mfa|login|"
     # "totp code is ..." and "authenticator code: ..."
-    # leaked beside "2fa code: ...".
-    r"totp|authenticator|one[- ]time|otp) code|otp|"
+    # leaked beside "2fa code: ...", as did the spelled
+    # "two-factor code 123456" and "two factor
+    # authentication code" forms beside "2fa code".
+    r"totp|authenticator|one[- ]time|otp|"
+    r"two[- ]factor(?: authentication)?|"
+    r"2[- ]factor(?: authentication)?) code|otp|"
     r"pin(?: number)?|cvv2?|cvc|"
     r"passcode)"
     # No separator at all ("verification code 123456",
