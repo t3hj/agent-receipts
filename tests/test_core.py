@@ -2983,5 +2983,25 @@ class TestRound77Redaction(unittest.TestCase):
                       "the password \u02f8 policy"):
             self.assertEqual(redact(prose), prose)
 
+    def test_split_single_word_labels(self):
+        # A single-word label split by a joiner leaked
+        # whole beside the compound "api.key:" fold.
+        for text in ("pass.word: hunter2secret",
+                     "pass/word: hunter2secret",
+                     "pass\\word: hunter2secret",
+                     "pass\u2022word: hunter2secret",
+                     "pass\uff0eword: hunter2secret",
+                     "pass\uff0fword: hunter2secret",
+                     "tok.en: hunter2secret",
+                     "sec.ret: hunter2secret",
+                     "pa.ss.word: hunter2secret",
+                     "creden.tials: hunter2secret"):
+            self.assertNotIn("hunter2secret",
+                             redact(text), text)
+        for prose in ("the pass.word file is documented",
+                      "example.com: 8080 is the port",
+                      "node.js: the runtime"):
+            self.assertEqual(redact(prose), prose)
+
 if __name__ == "__main__":
     unittest.main()
