@@ -65,7 +65,10 @@ _SECRET_PATTERNS = [
     # Credential keys the compound pattern does not name:
     # auth=, credential=, signing_key= and otp= all leaked
     # verbatim. Whole key names only, so author= stays prose.
-    re.compile(r"(?i)\b(?:auth|credentials?|signing[_-]?key|"
+    # The npmrc legacy _auth= is the same basic-auth
+    # credential as auth=; the leading underscore hid it
+    # from the word boundary.
+    re.compile(r"(?i)(?:\b|(?<=_))(?:auth|credentials?|signing[_-]?key|"
                r"encryption[_-]?key|decryption[_-]?key|"
                r"master[_-]?key|otp|session[_-]?key|cookie|"
                # Azure AccountKey/SharedAccessSignature, a
@@ -866,7 +869,10 @@ def _redact_payment(text: str) -> str:
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b((?:national[\s_-]*insurance"
-        r"(?:[\s_-]*number)?|ni[\s_-]*number)\s*[:=#]?\s*)"
+        # "my NI number is ..." leaked beside the colon
+        # form every other identity label already read.
+        r"(?:[\s_-]*number)?|ni[\s_-]*number)"
+        r"\s*(?:is\s+|[:=#]\s*)?)"
         r"[A-Za-z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-Za-z]\b",
         r"\1[redacted]", out)
     out = re.sub(
@@ -1152,12 +1158,36 @@ def redact(text: str) -> str:
         lambda m: (m.group(1) or m.group(2) or m.group(3)
                    or m.group(4))
         + "[redacted]", out)
+    # A WIFI: QR payload carries the network password in
+    # its P: field, and a bare "code: 123456" / "2fa:
+    # 123456" / "totp 123456" names no code type for the
+    # label pattern. Digit-gated, and a status/error/exit
+    # code stays prose.
+    out = re.sub(
+        r"(?i)(\bWIFI:(?:[^;\r\n]*;)*?P:)[^;\r\n]+",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)(?<!status )(?<!error )(?<!exit )(?<!http )"
+        r"\b((?:code|2fa|totp|mfa)\s*(?:is\s+|[:=]\s*)"
+        r"|(?:2fa|totp|mfa)\s+)\d{4,8}\b",
+        r"\1[redacted]", out)
     out = _QUOTED_VALUE.sub(r"\1[redacted]", out)
     out = _PASSPHRASE.sub(r"\1[redacted]", out)
     # Private key blocks first: the space-separated label
     # pattern otherwise eats "BLOCK-----" after PRIVATE
     # KEY and the block pattern no longer recognises it.
     out = _PRIVATE_KEY.sub("[redacted private key]", out)
+    # Both ssh-keygen passphrases on one line (-P old -N
+    # new): the command-anchored pattern consumed the
+    # first and stranded the second with no command word
+    # left to anchor on.
+    out = re.sub(
+        r"\bssh-keygen\b[^\r\n]*",
+        lambda m: re.sub(
+            r"(\s-(?-i:[NP])\s*)"
+            r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)",
+            r"\1[redacted]", m.group(0)),
+        out)
     out = _CLI_SECRET.sub(
         lambda m: next(g for g in m.groups() if g) + "[redacted]", out)
     out = _URL_CREDENTIALS.sub(r"\1[redacted]@", out)
