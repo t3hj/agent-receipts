@@ -1354,5 +1354,32 @@ class TestAtlassianTokenChecksum(unittest.TestCase):
         self.assertEqual(redact("api_key=hunter2secret"),
                          "api_key=[redacted]")
 
+
+class TestBareProviderTokens(unittest.TestCase):
+    def test_provider_prefixes_redact_and_publishable_stays(self):
+        # Netlify/Cloudflare/Heroku/Bitbucket/Tailscale/
+        # Render/PlanetScale/Doppler/Together/Fly/Discord
+        # tokens leaked bare beside sk-/ghp_.
+        for text in (
+                "netlify nfp_abcdefghijklmnopqrstuvwxyz0123456789",
+                "cloudflare cfut_abcdefghijklmnopqrstuvwxyz0123456789",
+                "heroku HRKU-12345678-1234-1234-1234-123456789012",
+                "bitbucket ATCTT3xFfGN0abcdefghijklmnopqrstuvwxyz",
+                "tailscale tskey-api-k1234567890abcdefghijklmnopqrstuvwxyz",
+                "render rnd_abcdefghijklmnopqrstuvwxyz0123456789",
+                "planetscale pscale_tkn_abcdefghijklmnopqrstuvwxyz",
+                "doppler dp.pt.abcdefghijklmnopqrstuvwxyz0123456789",
+                "doppler dp.st.heroku.abcdefghijklmnopqrstuvwxyz0123",
+                "together tgp_v1_abcdefghijklmnopqrstuvwxyz",
+                "fly FlyV1 fm1_abcdefghijklmnopqrstuvwxyz0123456789",
+                "discord MTIzNDU2Nzg5MDEyMzQ1Njc4.Gabcde."
+                "abcdefghijklmnopqrstuvwxyz0123456789ABC",
+                "discord mfa.abcdefghijklmnopqrstuvwxyz0123456789"
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"):
+            self.assertNotIn(text.split()[-1], redact(text), text)
+        self.assertEqual(
+            redact("pk_live_abcdefghijklmnopqrstuvwxyz0123"),
+            "pk_live_abcdefghijklmnopqrstuvwxyz0123")
+
 if __name__ == "__main__":
     unittest.main()

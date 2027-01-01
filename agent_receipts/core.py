@@ -174,6 +174,26 @@ _SECRET_PATTERNS = [
     re.compile(r"\bsecret-token-(?:test|live)-"
                r"[A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bATATT3x[A-Za-z0-9_\-]{10,}(?:=[A-Za-z0-9]+)?"),
+    # More bare provider tokens whose prefix is the only
+    # label: Netlify, Cloudflare, Heroku, Bitbucket,
+    # Tailscale, Render, PlanetScale, Doppler and Together
+    # all leaked whole beside the prefixes above. A
+    # publishable key (pk_live_) stays, like sb_publishable_.
+    re.compile(r"\b(?:nfp_|cf(?:ut|at)_|HRKU-|ATCTT3x|"
+               r"tskey-(?:api|auth)-|rnd_|pscale_(?:tkn|pw)_|"
+               r"tgp_v1_)[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bdp\.(?:(?:pt|ct|scim)\.|st\.[A-Za-z0-9_\-]+\.)"
+               r"[A-Za-z0-9_\-]{8,}\b"),
+    # A Fly.io macaroon carries its scheme as the label:
+    # "FlyV1 fm1_..." leaked both halves.
+    re.compile(r"\bFlyV1\s+[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bf[mo]1_[A-Za-z0-9_\-]{20,}\b"),
+    # A Discord bot token is three base64url parts like a
+    # JWT but the header is a user id, not eyJ; the mfa.
+    # form is the same credential under its own prefix.
+    re.compile(r"\b[MN][A-Za-z0-9_\-]{23,}\.[A-Za-z0-9_\-]{6}"
+               r"\.[A-Za-z0-9_\-]{27,}\b"),
+    re.compile(r"\bmfa\.[A-Za-z0-9_\-]{60,}\b"),
     # Airtable, Mailgun, Mailchimp, LaunchDarkly and
     # Firecrawl shapes: distinctive enough with their
     # fixed lengths, so order ids stay readable.
