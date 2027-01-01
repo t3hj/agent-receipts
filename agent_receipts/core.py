@@ -2173,35 +2173,54 @@ def _shape_problems(receipt: dict, index: int) -> list[str]:
         # An absolute path (a home directory, a key file),
         # a ../ escape or a duplicated entry verified clean
         # in a hand-built receipt and rode into the ledger
-        # as if git had reported it.
-        if not isinstance(changed, list) or not all(
-                isinstance(item, str) and item
-                and not item.startswith(("/", "~"))
-                and not re.match(r"[A-Za-z]:[\\/]", item)
-                and ".." not in item.split("/")
-                for item in changed) \
-                or len(set(changed)) != len(changed):
+        # as if git had reported it. The backslash spellings
+        # of the same escapes (..\..\etc\passwd,
+        # \\server\share, C:secret) verified clean beside
+        # the forward-slash forms that were refused; a
+        # backslash inside a plain filename is git's to
+        # report and stays.
+        if not isinstance(changed, list) \
+                or len(changed) > _LIST_CAPS["changed_files"] \
+                or not all(
+                    isinstance(item, str) and item
+                    and len(item) <= 300
+                    and not item.startswith(("/", "~", "\\\\"))
+                    and not re.match(r"[A-Za-z]:", item)
+                    and ".." not in re.split(r"[/\\]", item)
+                    for item in changed) \
+                or changed != sorted(set(changed)):
             bad("git.changed_files")
     tests = receipt.get("tests")
     # A blank command "passed" and a blank URL was "verified
-    # live": empty proof fields verified as proof.
-    if not isinstance(tests, list) or not all(
+    # live": empty proof fields verified as proof. An exit
+    # code of 10**30 verified too: no process exits with
+    # one (a signal death is a small negative, a Windows
+    # status fits in 32 bits).
+    if not isinstance(tests, list) \
+            or len(tests) > _LIST_CAPS["tests"] or not all(
             isinstance(item, dict)
             and isinstance(item.get("command"), str)
             and item["command"].strip()
+            and len(item["command"]) <= 1000
             and _is_int(item.get("exit_code"))
+            and -(2 ** 31) <= item["exit_code"] < 2 ** 32
             and set(item) <= {"command", "exit_code"}
             for item in tests):
         bad("tests")
     for field in ("claims", "unverified"):
         value = receipt.get(field)
-        if not isinstance(value, list) or not all(
+        if not isinstance(value, list) \
+                or len(value) > _LIST_CAPS[field] or not all(
                 isinstance(item, str) and item.strip()
+                and len(item) <= _ITEM_CAPS[field]
                 for item in value):
             bad(field)
     urls = receipt.get("verified_urls")
-    if not isinstance(urls, list) or not all(
-            _is_verified_url(item) for item in urls):
+    if not isinstance(urls, list) \
+            or len(urls) > _LIST_CAPS["verified_urls"] or not all(
+            isinstance(item, str)
+            and len(item) <= _ITEM_CAPS["verified_urls"]
+            and _is_verified_url(item) for item in urls):
         bad("verified_urls")
     # A rehashed receipt carrying a live secret verified
     # clean: record() redacts every field, so a field
