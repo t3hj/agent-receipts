@@ -463,7 +463,7 @@ def _redact_payment(text: str) -> str:
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b((?:date of birth|dob|born)(?:\s+(?:on|is))?\s*[:#]?\s*)"
-        r"\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b",
+        r"\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b",
         r"\1[redacted]", out)
     # Month-name dates are the same date of birth written
     # out: "12 October 2005" and "October 12, 2005" leaked
@@ -472,6 +472,37 @@ def _redact_payment(text: str) -> str:
              r"apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|"
              r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|"
              r"dec(?:ember)?)")
+    # Labelled identity numbers beside the SSN/NI forms:
+    # an NHS number, a driving licence number, a UTR, a
+    # phone number and a card expiry all leaked verbatim.
+    # Label-gated, so order ids and dates stay readable.
+    out = re.sub(
+        r"(?i)\b(nhs[\s_-]*(?:number|no\.?)?\s*[:=#]?\s*)"
+        r"\d{3}[ -]?\d{3}[ -]?\d{4}\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b(driving[\s_-]+licen[cs]e[\s_-]*(?:number|no\.?)?"
+        r"\s*[:=#]?\s*)[A-Za-z0-9]{8,18}\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b((?:utr|unique taxpayer reference)"
+        r"\s*[:=#]?\s*)\d{10}\b",
+        r"\1[redacted]", out)
+    out = re.sub(
+        r"(?i)\b((?:card\s+)?expiry(?:\s+date)?|valid thru"
+        r"|expires)\s*[:=#]?\s*\d{1,2}/\d{2,4}\b",
+        r"\1 [redacted]", out)
+
+    def _phone(match):
+        digits = re.sub(r"\D", "", match.group(2))
+        return (match.group(1) + "[redacted]"
+                if len(digits) >= 10 else match.group(0))
+
+    out = re.sub(
+        r"(?i)\b((?:mobile|phone|telephone|tel)"
+        r"(?:\s+number)?\s*(?:is\s*)?[:=#]?\s*)"
+        r"(\+?\d[\d ]{8,}\d)\b",
+        _phone, out)
     out = re.sub(
         r"(?i)\b((?:date of birth|dob|born)(?:\s+(?:on|is))?\s*[:#]?\s*)"
         r"(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?" + month +

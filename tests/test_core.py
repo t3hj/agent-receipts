@@ -1032,5 +1032,26 @@ class TestCurrentProviderPrefixes(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestLabelledIdentityNumbers(unittest.TestCase):
+    def test_labelled_identity_numbers_redact(self):
+        for text, leaked in (
+                ("NHS number: 943 476 5919", "943"),
+                ("nhs_number=9434765919", "9434765919"),
+                ("driving licence number: PATEL123456AB1CD",
+                 "PATEL123456"),
+                ("UTR: 1234567890", "1234567890"),
+                ("mobile number: 07700 900123", "07700"),
+                ("phone: +44 7700 900123", "7700"),
+                ("card expiry 12/2028", "12/2028"),
+                ("born 12.10.2005", "2005")):
+            self.assertNotIn(leaked, redact(text), text)
+
+    def test_unlabelled_numbers_stay(self):
+        for text in ("order 1234567890 shipped",
+                     "phone: 2 new messages",
+                     "release 12/2028 planned"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
