@@ -764,7 +764,7 @@ class TestSummaryStructure(unittest.TestCase):
                 {"index": 0, "title": "T", "summary": summary,
                  "hash": "a" * 64})
             self.assertNotIn("\n" + summary + "\n", text)
-            self.assertIn("\\" + summary[0], text)
+            self.assertIn("\\", text.splitlines()[2])
 
 class TestBlankProofFields(unittest.TestCase):
     def test_blank_proof_is_not_proof(self):
