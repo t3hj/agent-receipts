@@ -642,11 +642,23 @@ _CLI_SECRET = re.compile(
     # beside sshpass -p and mysql -pvalue, as did the
     # positional passwords of htpasswd and openssl passwd
     # (which redacted its -6 flag and kept the password).
-    r"|(\bssh-keygen\b[^\r\n]*?\s-N\s*)"
+    # ssh-keygen -P is the old passphrase beside -N's new
+    # one; rar/unrar -pvalue, openssl enc -k value, the
+    # keytool/jarsigner -storepass/-keypass space forms
+    # and az login -p leaked beside zip -P and 7z -pvalue.
+    r"|(\bssh-keygen\b[^\r\n]*?\s-(?-i:[NP])\s*)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\b(?:zip|unzip)\b[^\r\n]*?\s-P\s*)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\b7z(?:a)?\b[^\r\n]*?\s-p)(?=\S)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:rar|unrar)\b[^\r\n]*?\s-p\s*)(?=\S)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bopenssl\s+enc\b[^\r\n]*?\s-k\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|((?:^|\s)-(?:storepass|keypass)\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\baz\s+login\b[^\r\n]*?\s-p\s+)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\bhtpasswd\s+-\w*n\w*\s+\S+\s+)\S+"
     r"|(\bhtpasswd\s+-\w*b\w*\s+\S+\s+\S+\s+)\S+"
@@ -672,6 +684,7 @@ _CLI_SECRET = re.compile(
 # the first under a \S+ match.
 _CODE_LABEL = re.compile(
     r"(?i)\b((?:(?:verification|security|auth|2fa|mfa|login|"
+    r"sign[- ]in|confirmation|"
     # "totp code is ..." and "authenticator code: ..."
     # leaked beside "2fa code: ...", as did the spelled
     # "two-factor code 123456" and "two factor
