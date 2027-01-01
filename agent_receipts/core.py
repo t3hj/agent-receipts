@@ -506,8 +506,12 @@ def _redact_payment(text: str) -> str:
     # sort_code=040675, account_no=12345678 and
     # passport_no=... walked past patterns that only knew
     # the spaced label and the hyphenated value.
+    # The sentence spelling of every label below ("sort
+    # code is ...", "passport number is ...", "utr is
+    # ...") leaked beside its colon twin; the digit and
+    # shape gates keep the prose readable.
     out = re.sub(
-        r"(?i)\b(sort[\s_-]?code\s*[:=#]?\s*)"
+        r"(?i)\b(sort[\s_-]?code\s*(?:is\s+|[:=#]\s*)?)"
         r"(?:\d{2}[- ]\d{2}[- ]\d{2}|\d{6})\b",
         r"\1[redacted]", out)
     out = re.sub(
@@ -518,7 +522,7 @@ def _redact_payment(text: str) -> str:
         r"(?:\d{8}|\d{4}[ -]\d{4})\b",
         r"\1[redacted]", out)
     out = re.sub(
-        r"(?i)\b(routing\s*(?:number|no\.?)?\s*[:#]?\s*)\d{9}\b",
+        r"(?i)\b(routing\s*(?:number|no\.?)?\s*(?:is\s+|[:#]\s*)?)\d{9}\b",
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b(?:ssn|social security(?: number)?)"
@@ -536,7 +540,7 @@ def _redact_payment(text: str) -> str:
     # groups ("123 456 789"); a digit must appear somewhere
     # so prose after the label stays readable.
     out = re.sub(
-        r"(?i)\b(passport[\s_-]*(?:number|no\.?|#)?\s*[:=#]?\s*)"
+        r"(?i)\b(passport[\s_-]*(?:number|no\.?|#)?\s*(?:is\s+|[:=#]\s*)?)"
         r"(?=[A-Za-z0-9 ]*\d)[A-Za-z0-9]{3,12}"
         r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12}){0,3}\b",
         r"\1[redacted]", out)
@@ -556,16 +560,17 @@ def _redact_payment(text: str) -> str:
     # phone number and a card expiry all leaked verbatim.
     # Label-gated, so order ids and dates stay readable.
     out = re.sub(
-        r"(?i)\b(nhs[\s_-]*(?:number|no\.?)?\s*[:=#]?\s*)"
+        r"(?i)\b(nhs[\s_-]*(?:number|no\.?)?\s*(?:is\s+|[:=#]\s*)?)"
         r"\d{3}[ -]?\d{3}[ -]?\d{4}\b",
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b(driving[\s_-]+licen[cs]e[\s_-]*(?:number|no\.?)?"
-        r"\s*[:=#]?\s*)[A-Za-z0-9]{8,18}\b",
+        r"\s*(?:is\s+|[:=#]\s*)?)(?=[A-Za-z0-9]*\d)"
+        r"[A-Za-z0-9]{8,18}\b",
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b((?:utr|unique taxpayer reference)"
-        r"\s*[:=#]?\s*)\d{10}\b",
+        r"\s*(?:is\s+|[:=#]\s*)?)\d{10}\b",
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b((?:card\s+)?expiry(?:\s+date)?|valid thru"
@@ -628,7 +633,16 @@ def _redact_payment(text: str) -> str:
         r"(?:[\s_-]*(?:number|no\.?))?|acct[\s_-]*(?:number|no\.?)"
         r"|a/c[\s_-]*(?:number|no\.?)"
         r"|licen[cs]e[\s_-]*(?:number|no\.?)"
-        r")\s*[:=#]?\s*)[A-Za-z0-9][A-Za-z0-9-]{5,17}\b",
+        # The digit gate keeps "licence number is
+        # required" prose; every real value carries one.
+        r")\s*(?:is\s+|[:=#]\s*)?)(?=[A-Za-z0-9-]*\d)"
+        r"[A-Za-z0-9][A-Za-z0-9-]{5,17}\b",
+        r"\1[redacted]", out)
+    # A VAT registration number is the same labelled tax
+    # identifier as the UTR above and leaked in every form.
+    out = re.sub(
+        r"(?i)\b(vat[\s_-]*(?:number|no\.?|id)?"
+        r"\s*(?:is\s+|[:=#]\s*))(?:GB\s?)?\d{9}\b",
         r"\1[redacted]", out)
     # A bare "acct:"/"a/c:" with the eight digits is the
     # account number without the "no" the pattern above

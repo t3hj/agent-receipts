@@ -1229,6 +1229,27 @@ class TestSentenceAndIdentityLabels(unittest.TestCase):
                      "licence: MIT"):
             self.assertEqual(redact(text), text)
 
+    def test_identity_sentence_forms_redact(self):
+        for text, leaked in (
+                ("sort code is 12-34-56", "12-34-56"),
+                ("sortcode is 123456", "123456"),
+                ("passport number is 123456789", "123456789"),
+                ("passport no is 123456789", "123456789"),
+                ("driving licence number is ABCDE123456FG7HI",
+                 "ABCDE123456"),
+                ("licence number is ABCDE123456", "ABCDE123456"),
+                ("tax id is 1234567890", "1234567890"),
+                ("utr is 1234567890", "1234567890"),
+                ("vat number is GB123456789", "GB123456789"),
+                ("nhs number is 123 456 7881", "123 456"),
+                ("routing number is 021000021", "021000021")):
+            self.assertNotIn(leaked, redact(text), text)
+        for text in ("sort code lookup is broken",
+                     "passport number field is required",
+                     "licence number is required",
+                     "vat number is required"):
+            self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()
