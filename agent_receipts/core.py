@@ -1106,6 +1106,14 @@ def redact(text: str) -> str:
     def _fold_encoded_key(match):
         token = match.group(0)
         decoded = _unquote(_html.unescape(token))
+        # An unquoted escaped key is the same key:
+        # "pass\u0077ord=" and "\x70assword=" hid the name
+        # from every pattern while any JSON/Python reader
+        # decoded it, beside the quoted form folded above.
+        decoded = re.sub(
+            r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})",
+            lambda m: chr(int(m.group(1) or m.group(2), 16)),
+            decoded)
         if re.search(
                 r"(?i)password|passwd|passphrase|passcode|"
                 r"secret|token|api[_-]?key|access[_-]?key|"
@@ -1114,14 +1122,38 @@ def redact(text: str) -> str:
             return decoded
         return token
 
+    # The separator can be encoded too, and then the key
+    # fold above never fires because its lookahead wants a
+    # literal : or =: "pass&#119;ord&#61;..." leaked whole
+    # beside "pass&#119;ord=...".
+    _encoded_sep = (
+        r"(?:%3[da]|&#0*(?:61|58);|&#x0*3[da];|"
+        r"&(?:equals|colon);|\\u003[da]|\\x3[da]|"
+        r"\uff1d|\uff1a)")
     text = re.sub(
-        r"[A-Za-z0-9_&;#%-]+(?=\s*[:=])", _fold_encoded_key, text)
+        r"[A-Za-z0-9_&;#%\\-]+(?=\s*(?:[:=]|"
+        + _encoded_sep + r"))",
+        _fold_encoded_key, text, flags=re.I)
+    # An entity/escape separator is the same assignment:
+    # "password&#61;...", "password&equals;...",
+    # "password\u003d...", "api_key\x3d..." and the quoted
+    # '{"password"\u003a "..."}' all leaked verbatim beside
+    # the percent/fullwidth spellings read above, while any
+    # HTML/JSON reader decoded them.
+    # The short names are whole segments only: as
+    # substrings, "author%3Dtehj" folded to "author=tehj"
+    # and encoded prose changed under the reader.
     text = re.sub(
-        r"(?i)([A-Za-z0-9_-]*(?:password|passwd|passphrase|"
-        r"secret|token|api[_-]?key|access[_-]?key|"
-        r"private[_-]?key|credential)[A-Za-z0-9_-]*)"
-        r"(?:%3[da]|\uff1d|\uff1a)",
-        r"\1=", text)
+        r"(?i)((?:[A-Za-z0-9_-]*"
+        r"(?:password(?!less)|passwd|passphrase|passcode|"
+        r"secret(?!ary|ariat)|"
+        r"token(?!ism|ised|ized|ising|izing)|"
+        r"api[_-]?key|access[_-]?key|private[_-]?key|"
+        r"credential)[A-Za-z0-9_-]*|"
+        r"(?:[A-Za-z0-9]+[_-])?(?:auth|session|cookie|otp|"
+        r"pin|cvv)(?:[_-][A-Za-z0-9]+)?))([\"']?)"
+        + _encoded_sep,
+        r"\1\2=", text)
     # A YAML block scalar puts the secret on the following
     # indented lines: "password: >\n  hunter2" redacted the
     # ">" and left the password under it.
