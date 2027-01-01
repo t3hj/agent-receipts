@@ -243,8 +243,13 @@ _QUOTED_SECRET = re.compile(
 # A session cookie is a credential with an unremarkable name: the
 # key=value patterns above never matched sessionid= or csrftoken=.
 _COOKIE = re.compile(
-    r"(?i)\b(cookie\s*:\s*)[^\r\n]+|\b(sessionid|session_id|session|"
-    r"csrftoken|connect\.sid)=[^\s;]+")
+    r"(?i)\b(cookie\d*\s*:\s*)[^\r\n]+"
+    r"|\b(sessionid|session_id|session|"
+    r"csrftoken|connect\.sid)=[^\s;]+"
+    # "sessionId: ..." and "csrf_token: ..." carry the
+    # same credential with a colon; only the = form read.
+    r"|\b(session[_-]?id|csrf[_-]?token|xsrf[_-]?token)"
+    r"\s*[:=]\s*[^\s;]+")
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-+/=]{8,}")
 # A numeric JSON value under a secret key ({"pin": 1234})
 # and an XML element (<password>...</password>) carry the
@@ -354,9 +359,18 @@ _CLI_SECRET = re.compile(
     # neither the key=value shape nor the sentence form.
     r"|(\b(?:api key|access key|private key|signing key|"
     r"client secret)\s*[:=]\s*)\S+"
+    # "pre-shared key is ...", "wpa key is ..." and
+    # "wifi key: ..." leaked beside "api key is ...":
+    # the space-label form read "is" as the value and
+    # its credential gate rejected it.
+    r"|(\b(?:pre[- ]shared key|wpa key|wi[- ]?fi key|"
+    r"network key|shared key|encryption key)"
+    r"\s+(?:is\s+|[:=]\s*))\S+"
     # Plural backup/recovery codes are a list, not one
     # word: "backup codes: 1234-5678 9012-3456" leaked
     # whole beside the singular recovery_code= form.
+    r"|(\b(?:snmp community|community string)"
+    r"\s*(?:is\s+|[:=]\s*))\S+"
     r"|(\b(?:backup|recovery) codes?\s*"
     r"(?:is|are|[:=]|(?=\d))\s*)[^\r\n]+"
     # A label and its value, space separated, is how the
@@ -379,6 +393,7 @@ _CLI_SECRET = re.compile(
     # "secret" inside SG.SECRETVAL... ate the rest of a
     # SendGrid token before its own pattern could read it.
     r"encryption[_ -]?key|client[_ -]?secret|"
+    r"wi[- ]?fi[_ -]?key|"
     # "wallet seed X", "seed phrase X", "network key X",
     # "ssh/deploy/licence/activation/product key X" leaked
     # beside "api key X"; their key=value twins redacted.
@@ -524,7 +539,8 @@ def _redact_payment(text: str) -> str:
         r"\1[redacted]", out)
     out = re.sub(
         r"(?i)\b((?:card\s+)?expiry(?:\s+date)?|valid thru"
-        r"|expires)\s*[:=#]?\s*\d{1,2}/\d{2,4}\b",
+        r"|valid (?:to|until)|exp|expires)"
+        r"\s*[:=#]?\s*\d{1,2}/\d{2,4}\b",
         r"\1 [redacted]", out)
 
     def _phone(match):
@@ -563,8 +579,12 @@ def _redact_payment(text: str) -> str:
         # as a security answer, and "mother maiden name"
         # without the possessive leaked beside it.
         r"|mother[\s_-]*maiden[\s_-]*name"
-        r"|memorable[\s_-]*(?:word|date|answer))"
-        r"\s*[:=#]\s*)[^\r\n]+",
+        r"|memorable[\s_-]*(?:word|date|answer)"
+        # "secret answer: ..." and the "is" sentence
+        # ("security answer is ...", "mother's maiden
+        # name is ...") leaked beside the colon forms.
+        r"|secret[\s_-]*answer)"
+        r"\s*(?:is\s+|[:=#]\s*))[^\r\n]+",
         r"\1[redacted]", out)
     # Tax and licence identifiers beside the UTR/driving
     # licence forms: tax_id=, taxpayer id, the US "driver
@@ -577,6 +597,12 @@ def _redact_payment(text: str) -> str:
         r"|a/c[\s_-]*(?:number|no\.?)"
         r"|licen[cs]e[\s_-]*(?:number|no\.?)"
         r")\s*[:=#]?\s*)[A-Za-z0-9][A-Za-z0-9-]{5,17}\b",
+        r"\1[redacted]", out)
+    # A bare "acct:"/"a/c:" with the eight digits is the
+    # account number without the "no" the pattern above
+    # requires.
+    out = re.sub(
+        r"(?i)\b((?:acct|a/c)\s*[:=#]\s*)\d{8}\b",
         r"\1[redacted]", out)
     # A labelled home address and postcode are identity
     # data; a digit must start the address so "address:
@@ -838,7 +864,7 @@ def redact(text: str) -> str:
     out = _AUTH_HEADER.sub(r"\1[redacted]", out)
     out = _COOKIE.sub(
         lambda m: (m.group(1) + "[redacted]") if m.group(1)
-        else m.group(2) + "=[redacted]", out)
+        else (m.group(2) or m.group(3)) + "=[redacted]", out)
     out = _BEARER.sub("Bearer [redacted]", out)
     out = _BASIC.sub("Basic [redacted]", out)
     for pat in _SECRET_PATTERNS:

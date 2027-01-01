@@ -1156,5 +1156,29 @@ class TestTaxLicenceAndMobileIdentity(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestLabelledSentenceSecrets(unittest.TestCase):
+    def test_is_forms_and_bare_labels_redact(self):
+        for text, leaked in (
+                ("pre-shared key is hunter2secret", "hunter2"),
+                ("wpa key is hunter2secret", "hunter2"),
+                ("wifi key: hunter2secret", "hunter2"),
+                ("snmp community: public123", "public123"),
+                ("community string: private123", "private123"),
+                ("secret answer: fluffy", "fluffy"),
+                ("security answer is fluffy", "fluffy"),
+                ("mother's maiden name is Smith", "Smith"),
+                ("acct: 12345678", "12345678"),
+                ("exp: 12/28", "12/28"),
+                ("valid to: 12/28", "12/28"),
+                ("sessionId: abc123456", "abc123456"),
+                ("cookie2: abc123", "abc123")):
+            self.assertNotIn(leaked, redact(text), text)
+        for text in ("community string theory",
+                     "wifi key rotation", "acct: main",
+                     "valid to: December",
+                     "secret answer handling"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
