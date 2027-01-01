@@ -6,6 +6,8 @@
 
 A tamper-evident proof ledger for coding-agent work.
 
+In plain terms: after an agent (or a person) changes your code, you record what changed, which tests really ran, and what was not checked. Later, anyone can verify that record has not been quietly edited.
+
 ![Agent Receipts demo](docs/demo.gif)
 
 Agent tools can change code fast. Maintainers still need to answer:
@@ -117,6 +119,18 @@ For an immutable build, pin the full commit SHA of a release instead
 of `@v1`. Check the inputs above against the version you pin: an
 input a pinned version does not know is only a warning in the log,
 so an anchor can silently do nothing on an old pin.
+
+### Outputs and exit codes
+
+The Action defines no outputs. On success it writes the latest
+receipt summary to the job summary; on failure the step fails and
+the log names each problem. The command line uses the same idea:
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Done — for `verify`, the chain is intact |
+| `1` | Verification failed (tampered, malformed or empty ledger, or an anchor mismatch) |
+| `2` | Bad input or an unreadable ledger path — nothing was recorded or verified |
 
 ## Threat model
 
