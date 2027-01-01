@@ -2466,5 +2466,31 @@ class TestSplitPassLabels(unittest.TestCase):
                          "pass the word around")
 
 
+class TestArrowAndEmphasisedSpaceSecrets(unittest.TestCase):
+    def test_arrow_emphasised_space_and_login_slash_redact(self):
+        # "password -> hunter2", "**Password** hunter2" and
+        # "login: admin/hunter2" leaked whole beside their
+        # password= / plain-space / login-credentials twins.
+        secret = "hunter2secret"
+        for text in (
+                "password -> " + secret,
+                "api_key -> " + secret,
+                "secret key -> " + secret,
+                "password \u2192 " + secret,
+                "auth -> Bearer " + secret,
+                "**Password** " + secret,
+                "*api key* " + secret,
+                "`token` " + secret,
+                "login: admin/" + secret,
+                "login: admin / " + secret):
+            self.assertNotIn(secret, redact(text), text)
+        for prose in ("passwordless -> true",
+                      "secretary -> tehj",
+                      "**password** reset flow",
+                      "`token` expiry is soon",
+                      "login: admin / dashboard"):
+            self.assertEqual(redact(prose), prose, prose)
+
+
 if __name__ == "__main__":
     unittest.main()
