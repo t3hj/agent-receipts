@@ -2492,5 +2492,45 @@ class TestArrowAndEmphasisedSpaceSecrets(unittest.TestCase):
             self.assertEqual(redact(prose), prose, prose)
 
 
+class TestSeparatorAndLinkLabelSecrets(unittest.TestCase):
+    def test_separator_link_and_set_to_forms_redact(self):
+        # Dash/semicolon/pipe/comma/slash separators, a
+        # markdown link label, strikethrough/highlight
+        # labels, "set to" sentences and a bare pw label
+        # all leaked whole beside their colon/space twins.
+        secret = "hunter2secret"
+        for text in (
+                "password - " + secret,
+                "password; " + secret,
+                "password, " + secret,
+                "password | " + secret,
+                "api key - " + secret,
+                "secret/" + secret,
+                "~~password~~: " + secret,
+                "~~password~~ " + secret,
+                "==password== " + secret,
+                "[password](" + secret + ")",
+                "[api key](" + secret + ")",
+                "[token][" + secret + "]",
+                "password set to " + secret,
+                "api key set to " + secret,
+                "token changed to " + secret,
+                "credentials - admin " + secret,
+                "login - admin/" + secret,
+                "pw: " + secret,
+                "pw " + secret):
+            self.assertNotIn(secret, redact(text), text)
+        for prose in ("password - reset flow",
+                      "secret; santa gift",
+                      "api key - rotation guide",
+                      "[password](https://example.com/reset)",
+                      "[password](#reset)",
+                      "[password](docs/password.md)",
+                      "credentials - handling guide",
+                      "login - admin / dashboard",
+                      "password/token rotation"):
+            self.assertEqual(redact(prose), prose, prose)
+
+
 if __name__ == "__main__":
     unittest.main()
