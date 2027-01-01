@@ -1217,6 +1217,12 @@ class TestSentenceAndIdentityLabels(unittest.TestCase):
                 ("drivers license: DOE123456", "DOE123456"),
                 ("address is 84 Example Gardens", "Example")):
             self.assertNotIn(leaked, redact(text), text)
+        for text, leaked in (
+                ("https://example.org/?sid=abc123secret",
+                 "abc123secret"),
+                ("doo_v1_0123456789abcdef0123456789abcdef",
+                 "0123456789abcdef")):
+            self.assertNotIn(leaked, redact(text), text)
         for text in ("address is the issue",
                      "account number is main",
                      "security key rotation policy",

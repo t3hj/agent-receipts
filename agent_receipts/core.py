@@ -44,9 +44,11 @@ _SECRET_PATTERNS = [
     re.compile(r"\b(sk|ghp|gho|ghu|ghs|ghr|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{8,}\b"),
     # Provider tokens whose prefix is the only label they carry:
+    # DigitalOcean OAuth/refresh tokens (doo_v1_/dor_v1_)
+    # leaked beside the dop_v1_ personal access token.
     # a bare GitLab/npm/Hugging Face/PyPI token pasted into a
     # summary has no key name for the pattern above to match.
-    re.compile(r"\b(?:glpat-|npm_|hf_|pypi-|dop_v1_|shpat_|whsec_|xapp-|"
+    re.compile(r"\b(?:glpat-|npm_|hf_|pypi-|dop_v1_|doo_v1_|dor_v1_|shpat_|whsec_|xapp-|"
                r"rk_(?:live|test)_)[A-Za-z0-9_\-]{8,}\b"),
     # Google access tokens, Docker Hub PATs, Telegram bot
     # tokens, Twilio API keys and Facebook access tokens:
@@ -205,7 +207,7 @@ _URL_QUERY_SECRET = re.compile(
     r"x-amz-credential|x-amz-security-token|"
     # ?pass=, ?bearer=, ?csrf= and friends publish the
     # same credential as ?password= did.
-    r"pass|bearer|csrf|xsrf|session_cookie|auth_cookie|"
+    r"pass|bearer|csrf|xsrf|sid|session_cookie|auth_cookie|"
     r"ticket|hmac|salt|samlresponse|oauth_verifier|"
     r"appkey|consumerkey|dbpass|sharedaccesssignature|"
     r"policy)=)[^&#;\s]+")
