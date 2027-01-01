@@ -3030,5 +3030,29 @@ class TestRound77Redaction(unittest.TestCase):
                       "session: expired"):
             self.assertEqual(redact(prose), prose)
 
+    def test_signing_key_names_redact(self):
+        # gpg_key=/tls_key=/certificate_key= leaked whole
+        # beside the redacted ssh_key=, in colon, space
+        # and sentence forms alike.
+        for text in ("gpg_key: abc123secretvalue",
+                     "GPG_KEY=abc123secretvalue",
+                     "pgp_key: abc123secretvalue",
+                     "rsa_key: abc123secretvalue",
+                     "tls_key: abc123secretvalue",
+                     "ssl_key: abc123secretvalue",
+                     "cert_key: abc123secretvalue",
+                     "certificate_key: abc123secretvalue",
+                     "gpg key: abc123secretvalue",
+                     "the gpg key is abc123secretvalue",
+                     "tls key abc123secretvalue"):
+            self.assertNotIn("abc123secretvalue",
+                             redact(text), text)
+        for prose in ("sort_key: abc123secretvalue",
+                      "public_key: abc123secretvalue",
+                      "cache_key: abc123secretvalue",
+                      "the public key is documented"):
+            self.assertEqual(redact(prose), prose)
+
+
 if __name__ == "__main__":
     unittest.main()
