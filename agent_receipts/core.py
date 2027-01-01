@@ -33,7 +33,7 @@ _SECRET_PATTERNS = [
                # A bare SAMLResponse= paste is a signed
                # assertion; only the URL-query spelling was
                # read, so the form field leaked whole.
-               r"backup[_-]?code|assertion|saml[_-]?response)"
+               r"backup[_-]?code|assertion|saml[_-]?response|sshpass)"
                # "secretary:", "tokenism:" and
                # "passwordless:" are prose words that
                # contain a keyword, not key names.
@@ -456,7 +456,10 @@ def _redact_scheme_token(match):
 # A quoted key is how secrets actually arrive — pasted JSON or a
 # Python dict. The key=value pattern above requires the separator
 # straight after the key name, so {"password": "..."} walked
-# through untouched, quotes and all.
+# through untouched, quotes and all. The prose guard the
+# unquoted pattern carries was missing here and in every
+# quoted/XML/two-argument twin below: {"passwordless":
+# "true"}, {"secretary": "Jo"} and <tokenism> redacted.
 _QUOTED_SECRET = re.compile(
     r"""(?i)(["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
@@ -466,7 +469,7 @@ _QUOTED_SECRET = re.compile(
     r"""pin|cvv2?|cvc|security[_-]?code|"""
     r"""verification[_-]?code|auth[_-]?code|"""
     r"""set-cookie|passphrase|passcode|totp|"""
-    r"""seed[_-]?phrase|recovery[_-]?phrase|mnemonic|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
+    r"""seed[_-]?phrase|recovery[_-]?phrase|mnemonic|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     # An escaped quote inside the value ended the match
     # early and left the rest of the secret in the ledger:
     # {"password": "a\"bsecret"} kept bsecret.
@@ -479,7 +482,7 @@ _ESCAPED_QUOTED_SECRET = re.compile(
     r"""(?i)(\\["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
     r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
-    r"""pin|cvv2?|cvc|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
+    r"""pin|cvv2?|cvc|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]*\\["']\s*(?:=>|[:=])\s*\\["'])"""
     r"""(?:\\\\.|[^"'\\])*(\\["'])""")
 # A two-argument setter carries the label in the first
@@ -493,7 +496,7 @@ _TWO_ARG_SECRET = re.compile(
     r"""setenv)\s*\(\s*(["'])[A-Za-z0-9_-]*"""
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
     r"""token|password|passwd|pwd|credentials?|auth|session|"""
-    r"""cookie|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
+    r"""cookie|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]*\2\s*,\s*)(["'])(?:\\.|[^"'\\])*\3""")
 # A session cookie is a credential with an unremarkable name: the
 # key=value patterns above never matched sessionid= or csrftoken=.
@@ -518,7 +521,7 @@ _NUMERIC_SECRET = re.compile(
     r"""private[_-]?key|secret|token|password|passwd|pwd|"""
     r"""credentials?|signing[_-]?key|otp|auth|session|cookie|"""
     r"""pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"""
-    r"""auth[_-]?code|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
+    r"""auth[_-]?code|passphrase|passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]*["']\s*[:=]\s*)-?\d+(?:\.\d+)?""")
 _XML_SECRET = re.compile(
     # Attributes, a namespace prefix and a CDATA body are
@@ -531,7 +534,7 @@ _XML_SECRET = re.compile(
     r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
     r"auth[_-]?code|passphrase|passcode|totp|assertion|"
     r"seed[_-]?phrase|recovery[_-]?phrase|mnemonic|"
-    r"signaturevalue|encryptedassertion|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"
+    r"signaturevalue|encryptedassertion|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"
     r"[A-Za-z0-9_-]*)(?:\s[^>]*)?>)"
     r"(?:<!\[CDATA\[.*?\]\]>|[^<]*)"
     r"(</(?:[A-Za-z0-9_-]+:)?\3\s*>)", re.S)
@@ -542,7 +545,7 @@ _XML_VALUE_SECRET = re.compile(
     r"""(?:api[_-]?key|access[_-]?key|private[_-]?key|secret|"""
     r"""token|password|passwd|pwd|credentials?|signing[_-]?key|"""
     r"""otp|auth|session|cookie|pin|cvv2?|cvc|passphrase|"""
-    r"""passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)[A-Za-z0-9_-]*\s[^>]*?\bvalue\s*=\s*)"""
+    r"""passcode|totp|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)[A-Za-z0-9_-]*\s[^>]*?\bvalue\s*=\s*)"""
     r"""(?:"[^"]*"|'[^']*')""")
 # PGP says PRIVATE KEY BLOCK, and a truncated paste has no END
 # line at all; both left the key material in the ledger. A
@@ -566,14 +569,15 @@ _PASSPHRASE = re.compile(
 _QUOTED_VALUE = re.compile(
     r"""(?i)([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
-    r"""passphrase|passcode|auth|session|cookie|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)"""
+    r"""passphrase|passcode|auth|session|cookie|(?-i:(?:Key|Pass)(?![a-z]))|instrumentationkey|primarykey|secondarykey|(?:admin|user|db)pass)(?!(?:ary|ariat|ism|less|ship|ised|ized|ising|izing)\b)"""
     r"""[A-Za-z0-9_-]*\s*(?:=>|[:=])\s*)(["'])[^"']*\2""")
 # Secrets on a command line, recorded verbatim as a test
 # command: --password value, curl -u user:pass, sshpass -p
 # value, mysql -pvalue. None carries the key=value shape.
 _CLI_SECRET = re.compile(
     r"(?i)(--[a-z0-9-]*?(?:password|passwd|passphrase|passcode|"
-    r"token|api[-_]?key|secret|credential)[a-z0-9-]*(?:=|\s+))\S+"
+    r"token|api[-_]?key|secret|credential)"
+    r"(?!(?:ary|ism|less|ship)\b)[a-z0-9-]*(?:=|\s+))\S+"
     # --auth value, whole flag only (--author is prose).
     r"|(--auth(?:=|\s+))\S+"
     # A quoted value is several words: -p 'two words' kept
@@ -586,7 +590,11 @@ _CLI_SECRET = re.compile(
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     r"|(\bsshpass\b(?:\s+-\w+)*\s+-p\s*)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
-    r"|(\b(?:mysql|mariadb)\b[^\r\n]*?\s-p)(?=\S)"
+    # The whole MySQL family takes the attached -pvalue:
+    # mysqldump/mysqladmin/mysqlcheck leaked beside mysql
+    # and mariadb-dump. Attached only — "-p db" is a prompt
+    # plus a database name, not a password.
+    r"|(\b(?:mysql|mariadb)[a-z-]*\b[^\r\n]*?\s-p)(?=\S)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
     # docker/podman login -p value: --password was covered,
     # the short flag every tutorial uses was not.
@@ -739,6 +747,28 @@ _CLI_SECRET = re.compile(
     # htpasswd's and openssl passwd's.
     r"|(\bmkpasswd\b(?:\s+(?:-[mSRP]\s+\S+|--\w+(?:=\S+)?"
     r"|-\w+))*\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    # The database/queue clients' short password flags
+    # leaked beside mysql -pvalue: redis-cli -a/--pass,
+    # mongo/cqlsh -p, mosquitto -P, lftp -u user,pass, and
+    # the positional passwords of rabbitmqctl add_user and
+    # etcdctl user add user:pass.
+    r"|(\bredis-cli\b[^\r\n]*?\s(?:-a|--pass)(?:=|\s+))"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:mongo|mongosh|cqlsh)\b[^\r\n]*?\s-p\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bmosquitto_(?:pub|sub)\b[^\r\n]*?\s-P\s*)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\blftp\b[^\r\n]*?\s-u\s*[^\s,]+,)\S+"
+    r"|(\brabbitmqctl\s+add_user\s+\S+\s+)\S+"
+    r"|(\betcdctl\s+user\s+add\s+[^\s:]+:)\S+"
+    # A password fed to sudo -S is the echo/herestring
+    # argument itself: "echo hunter2 | sudo -S ls" and
+    # "sudo -S <<< hunter2 ls" recorded it whole. Without
+    # -S the echo is just an echo and stays.
+    r"|(\becho\s+)(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|[^\r\n|]+?)"
+    r"(?=\s*\|\s*sudo\b[^\r\n]*?\s-S\b)"
+    r"|(\bsudo\b[^\r\n]*?\s-S\b[^\r\n]*?<<<\s*)"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
 
 
