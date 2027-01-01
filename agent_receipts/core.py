@@ -377,6 +377,10 @@ _SECRET_PATTERNS = [
                r"(?:;[A-Za-z0-9_\-]+)?"
                r"(?:\r?\n[ \t]*[0-9a-fA-F]{32,}[ \t]*"
                r"(?:\r?\n[ \t]*[0-9a-fA-F]{2,}[ \t]*)*)?"),
+    # A SOPS encrypted value is the same ciphertext
+    # paste in one line: ENC[AES256_GCM,data:...]
+    # was written to the ledger whole.
+    re.compile(r"\bENC\[AES256_GCM,data:[^\]]+\]"),
     # A Fly.io macaroon carries its scheme as the label:
     # "FlyV1 fm1_..." leaked both halves.
     re.compile(r"\bFlyV1\s+[A-Za-z0-9_\-]{8,}\b"),
@@ -634,11 +638,20 @@ _XML_VALUE_SECRET = re.compile(
 # over-redacting a summary beats publishing half a key.
 _PRIVATE_KEY = re.compile(
     # An OpenVPN static key block is key material with
-    # no PRIVATE KEY wording; it leaked whole.
+    # no PRIVATE KEY wording; it leaked whole. An age
+    # encrypted file and a git-crypt key block are the
+    # same paste with no PRIVATE KEY wording: the age
+    # ciphertext body and the git-crypt key material
+    # were written to the ledger whole, beside the
+    # Ansible Vault body already redacted. The age
+    # public recipient (age1...) is meant to be shared
+    # and stays readable.
     r"-----BEGIN (?:[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?"
-    r"|OpenVPN Static key V1)-----"
+    r"|OpenVPN Static key V1|AGE ENCRYPTED FILE"
+    r"|GITCRYPTKEY)-----"
     r"(?:.*?-----END (?:[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?"
-    r"|OpenVPN Static key V1)-----|.*)",
+    r"|OpenVPN Static key V1|AGE ENCRYPTED FILE"
+    r"|GITCRYPTKEY)-----|.*)",
     re.S | re.I)
 
 # A passphrase is several words: "password: correct horse
