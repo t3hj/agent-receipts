@@ -94,15 +94,28 @@ under fresh receipts.
 ## GitHub Action
 
 ```yaml
-- uses: actions/checkout@v4
-- uses: t3hj/agent-receipts@v1
+name: Receipts
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: t3hj/agent-receipts@v1
 ```
 
-Verifies the chain in CI and, when verification passes, adds the
-latest receipt summary to the job summary. A tampered, malformed or
-empty ledger fails the build — no receipts means no proof, so it
-never passes vacuously. To catch deletion of the newest receipts,
-anchor the tail with a head hash or count recorded somewhere else:
+The checkout step is required: the ledger lives in your repository,
+so commit `.agent-receipts/receipts.jsonl` or CI has nothing to
+verify. The action needs no write permission. It verifies the chain
+in CI and, when verification passes, adds the latest receipt summary
+to the job summary. A tampered, malformed or empty ledger fails the
+build — no receipts means no proof, so it never passes vacuously.
+First run failing with "no receipts found" means exactly that: run
+`init`, record a receipt, and commit the ledger before expecting CI
+to pass. To catch deletion of the newest receipts, anchor the tail
+with a head hash or count recorded somewhere else:
 
 ```yaml
 - uses: t3hj/agent-receipts@v1
