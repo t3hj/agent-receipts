@@ -927,6 +927,27 @@ class TestProviderAndKeyNames(unittest.TestCase):
                      "cache_key=homepage", "foreign_key=user_id"):
             self.assertEqual(redact(text), text)
 
+class TestFormAndAssignmentSecrets(unittest.TestCase):
+    def test_form_bracket_rocket_digest_and_saml_redact(self):
+        for text in (
+                '<input type="password" value="hunter2secret">',
+                '<input value="hunter2secret" name="password">',
+                "<input type=password value=hunter2secret>",
+                "ENV['PASSWORD'] = 'hunter2secret'",
+                'os.environ["API_KEY"] = "abcDEF1234567890"',
+                "'password' => 'hunter2secret'",
+                'Digest username="u", response="0123456789abcdef"',
+                "<saml:Assertion>abcDEF1234567890SECRET</saml:Assertion>",
+                "<SignatureValue>abcDEF1234567890SECRET</SignatureValue>"):
+            cleaned = redact(text)
+            self.assertNotIn("hunter2", cleaned, text)
+            self.assertNotIn("abcDEF", cleaned, text)
+            self.assertNotIn("0123456789abcdef", cleaned, text)
+
+    def test_plain_input_stays(self):
+        text = '<input type="text" name="username" value="tehj">'
+        self.assertEqual(redact(text), text)
+
 
 if __name__ == "__main__":
     unittest.main()

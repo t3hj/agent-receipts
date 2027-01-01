@@ -187,7 +187,7 @@ _QUOTED_SECRET = re.compile(
     # An escaped quote inside the value ended the match
     # early and left the rest of the secret in the ledger:
     # {"password": "a\"bsecret"} kept bsecret.
-    r"""[A-Za-z0-9_-]*["']\s*[:=]\s*["'])(?:\\.|[^"'\\])*(["'])""")
+    r"""[A-Za-z0-9_-]*["']\s*(?:=>|[:=])\s*["'])(?:\\.|[^"'\\])*(["'])""")
 # A session cookie is a credential with an unremarkable name: the
 # key=value patterns above never matched sessionid= or csrftoken=.
 _COOKIE = re.compile(
@@ -213,7 +213,8 @@ _XML_SECRET = re.compile(
     r"private[_-]?key|secret|token|password|passwd|pwd|"
     r"credentials?|signing[_-]?key|otp|auth|session|cookie|"
     r"pin|cvv2?|cvc|security[_-]?code|verification[_-]?code|"
-    r"auth[_-]?code|passphrase|passcode|totp)"
+    r"auth[_-]?code|passphrase|passcode|totp|assertion|"
+    r"signaturevalue|encryptedassertion)"
     r"[A-Za-z0-9_-]*)(?:\s[^>]*)?>)"
     r"(?:<!\[CDATA\[.*?\]\]>|[^<]*)"
     r"(</(?:[A-Za-z0-9_-]+:)?\3\s*>)", re.S)
@@ -246,7 +247,7 @@ _QUOTED_VALUE = re.compile(
     r"""(?i)([A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
     r"""private[_-]?key|secret|token|password|passwd|pwd|assertion|"""
     r"""passphrase|passcode|auth|session|cookie)"""
-    r"""[A-Za-z0-9_-]*\s*[:=]\s*)(["'])[^"']*\2""")
+    r"""[A-Za-z0-9_-]*\s*(?:=>|[:=])\s*)(["'])[^"']*\2""")
 # Secrets on a command line, recorded verbatim as a test
 # command: --password value, curl -u user:pass, sshpass -p
 # value, mysql -pvalue. None carries the key=value shape.
@@ -432,6 +433,42 @@ def _redact_payment(text: str) -> str:
     return out
 
 
+
+_BRACKET_SECRET = re.compile(
+    # ENV['PASSWORD'] = '...' and os.environ["API_KEY"] =
+    # "..." put the quoted key inside brackets, where the
+    # quoted-key pattern cannot reach it.
+    r"""(\[\s*["'][A-Za-z0-9_-]*(?:api[_-]?key|access[_-]?key|"""
+    r"""private[_-]?key|secret|token|password|passwd|pwd|"""
+    r"""credentials?|auth|session|cookie|passphrase|"""
+    r"""passcode|totp)[A-Za-z0-9_-]*["']\s*\]\s*[:=]\s*)"""
+    r"""(?:'[^'\r\n]*'|"[^"\r\n]*"|\S+)""", re.I)
+_DIGEST_RESPONSE = re.compile(
+    # A bare Digest challenge response is the credential
+    # hash; only the Authorization: header form redacted.
+    r"(?i)(\bDigest\b[^\r\n]*?\bresponse\s*=\s*)"
+    r"""(?:"[^"]*"|'[^']*'|[^\s,]+)""")
+
+
+def _redact_password_inputs(text: str) -> str:
+    """<input type="password" value="..."> carries the
+    password in its value attribute; the element name
+    says nothing and the type/name attribute is the label.
+    Attribute order varies, so read the whole tag."""
+    def fix(match):
+        tag = match.group(0)
+        if not re.search(
+                r"""\b(?:type|name|id)\s*=\s*["']?[^\s"'>]*"""
+                r"""(?:password|passwd|pwd|secret|token)""",
+                tag, re.I):
+            return tag
+        return re.sub(
+            r"""(\bvalue\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s>]+)""",
+            r"\1[redacted]", tag, flags=re.I)
+
+    return re.sub(r"<input\b[^>]*>", fix, text, flags=re.I)
+
+
 def redact(text: str) -> str:
     """Strip likely secrets and email addresses from recorded text.
 
@@ -582,7 +619,10 @@ def redact(text: str) -> str:
         r"[ \t]*\r?\n)"
         r"([ \t]+)([^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*)",
         _block_scalar, text)
-    out = _QUOTED_SECRET.sub(r"\1[redacted]\2", text)
+    out = _redact_password_inputs(text)
+    out = _BRACKET_SECRET.sub(r"\1[redacted]", out)
+    out = _DIGEST_RESPONSE.sub(r"\1[redacted]", out)
+    out = _QUOTED_SECRET.sub(r"\1[redacted]\2", out)
     out = _NUMERIC_SECRET.sub(r"\1[redacted]", out)
     out = _XML_SECRET.sub(r"\1[redacted]\4", out)
     out = _XML_VALUE_SECRET.sub(r"\1[redacted]", out)
