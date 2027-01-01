@@ -125,6 +125,8 @@ _SECRET_PATTERNS = [
                # Java keystore passwords and a service
                # account key are credentials under those
                # names; sort_key stays prose.
+               r"dockerconfigjson|tls\.key|"
+               r"id_(?:rsa|dsa|ecdsa|ed25519)|"
                r"storepass|keypass|keystore[_-]?password|"
                r"truststore[_-]?password|"
                r"service[_-]?account[_-]?key)"
@@ -350,6 +352,18 @@ _SECRET_PATTERNS = [
     re.compile(r"\bsdk-[0-9a-f]{32,}\b"),
     re.compile(r"\bfc-[0-9a-f]{32}\b"),
     # An extended private key is the whole wallet tree.
+    # WooCommerce consumer key/secret, a Mapbox secret
+    # token (pk.eyJ is the public twin and stays), a
+    # Roblox session cookie and the $apr1$/$7$ crypt
+    # hashes beside $6$ all leaked bare.
+    re.compile(r"\b(?:ck|cs)_[0-9a-f]{40}\b"),
+    re.compile(r"\bsk\.eyJ[A-Za-z0-9_-]{8,}"
+               r"(?:\.[A-Za-z0-9_-]{8,})?\b"),
+    re.compile(r"_\|WARNING:-DO-NOT-SHARE-THIS[^\s]*"),
+    re.compile(r"\$apr1\$[./A-Za-z0-9]{1,16}"
+               r"\$[./A-Za-z0-9]{22}\b"),
+    re.compile(r"\$7\$[./A-Za-z0-9]+\$[./A-Za-z0-9]+"
+               r"\$[./A-Za-z0-9]{20,}"),
     re.compile(r"\bxprv[1-9A-HJ-NP-Za-km-z]{50,}\b"),
     # A bare Bitcoin WIF key or Solana secret key has no
     # label and no prefix: both were written to the ledger
@@ -561,8 +575,12 @@ _XML_VALUE_SECRET = re.compile(
 # BEGIN marker with no END redacts to the end of the text —
 # over-redacting a summary beats publishing half a key.
 _PRIVATE_KEY = re.compile(
-    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----"
-    r"(?:.*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|.*)",
+    # An OpenVPN static key block is key material with
+    # no PRIVATE KEY wording; it leaked whole.
+    r"-----BEGIN (?:[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?"
+    r"|OpenVPN Static key V1)-----"
+    r"(?:.*?-----END (?:[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?"
+    r"|OpenVPN Static key V1)-----|.*)",
     re.S | re.I)
 
 # A passphrase is several words: "password: correct horse
@@ -601,7 +619,7 @@ _CLI_SECRET = re.compile(
     r"token|api[-_]?key|secret|credential|authkey|authtoken|"
     r"auth[-_]?key|setup[-_]?key|otp|authenticator-arg)"
     r"(?!(?:ary|ism|less|ship)\b)[a-z0-9-]*"
-    r"(?<!-stdin)(?:=|\s+))(?!--)\S+"
+    r"(?<!-stdin)(?<!-fd)(?<!-file)(?:=|\s+))(?!--)\S+"
     # --auth value, whole flag only (--author is prose).
     r"|(--auth(?:=|\s+))(?!--)\S+"
     # A quoted value is several words: -p 'two words' kept
@@ -962,7 +980,8 @@ _CLI_SECRET = re.compile(
     r"|(?=[^\s|]))))"
     r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|[^\r\n|]+?)"
     r"(?=\s*\|\s*(?:sudo\b[^\r\n]*?\s-S\b"
-    r"|passwd\b[^\r\n]*?--stdin\b"
+    r"|passwd\b(?:\s+[A-Za-z_][\w-]*)?\s*(?=$|[;&|#])"
+    r"|gpg\b[^\r\n]*?--passphrase-fd\s+0\b"
     r"|gh\s+auth\s+login\b[^\r\n]*?--with-token\b"
     r"|pass\s+insert\b"
     r"|openconnect\b[^\r\n]*?--passwd-on-stdin\b"
@@ -1004,7 +1023,50 @@ _CLI_SECRET = re.compile(
     r"|gh\s+auth\s+login\b[^\r\n]*?--with-token\b"
     r"|passwd\b[^\r\n]*?--stdin\b)"
     r"[^\r\n]*?<<<\s*)"
-    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)")
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    # The Windows account tools and the next positional
+    # family leaked whole beside net user: net use's
+    # password after /user:, schtasks /rp (and /p for a
+    # remote host), psexec -p, winrs -p:, 7z's spaced -p
+    # beside the attached form, pdftk's user_pw/owner_pw/
+    # input_pw, codecov -t, SQL's IDENTIFIED BY, Mongo's
+    # db.auth second argument, Redis CONFIG SET
+    # requirepass, an LDIF userPassword:: (the double
+    # colon is base64, and the key=value shape ate the
+    # second colon as the value), kadmin -pw, the
+    # two/three-argument code credentials
+    # (NetworkCredential, getConnection), a curlrc
+    # user = name:password line and a .pgpass line.
+    r"|(\bnet\s+use\b[^\r\n]*?/user:\S+\s+)(?![/*])\S+"
+    r"|(\bnet\s+use\s+\\\\\S+\s+)(?![/*])"
+    r"(?=[^\s]*\d|[^\s]{10,})\S+"
+    r"|(\bschtasks\b[^\r\n]*?/(?:rp|p)\s+)\S+"
+    r"|(\bpsexec(?:64)?\b[^\r\n]*?\s-p\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bwinrs\b[^\r\n]*?\s-p[:\s]\s*)\S+"
+    r"|(\b7z(?:a)?\b[^\r\n]*?\s-p\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\b(?:user_pw|owner_pw|input_pw)\s+)\S+"
+    r"|(\bcodecov\b[^\r\n]*?\s-t\s+)\S+"
+    r"|(\bIDENTIFIED\s+BY\s+)"
+    r"(?:'[^'\r\n]*'|\"[^\"\r\n]*\"|\S+)"
+    r"|(\bdb\.auth\s*\(\s*(?:\"[^\"]*\"|'[^']*')"
+    r"\s*,\s*)(?:\"[^\"]*\"|'[^']*')"
+    r"|(\bdb\.auth\s*\(\s*)(?:\"[^\"]*\"|'[^']*')"
+    r"|(\bCONFIG\s+SET\s+(?:requirepass|masterauth)\s+)\S+"
+    r"|(\b[A-Za-z]*[Pp]assword::\s*)\S+"
+    r"|(\b(?:kadmin(?:\.local)?|addprinc)\b[^\r\n]*?"
+    r"\s-pw\s+)\S+"
+    r"|(\bNetworkCredential\s*\(\s*"
+    r"(?:\"[^\"]*\"|'[^']*')\s*,\s*)"
+    r"(?:\"[^\"]*\"|'[^']*')"
+    r"|(\bgetConnection\s*\([^,]+,\s*"
+    r"(?:\"[^\"]*\"|'[^']*')\s*,\s*)"
+    r"(?:\"[^\"]*\"|'[^']*')"
+    r"|(\b(?:proxy-)?user\s*=\s*[\"']?[^\s:'\"]+:)"
+    r"[^\s'\"]+"
+    r"|((?:^|(?<=\s))[\w.-]+:\d{2,5}:[^:\s]+:"
+    r"[^:\s]+:)\S+")
 
 
 # One command can carry two flag secrets (snmp -A and -X,
@@ -1652,6 +1714,15 @@ def redact(text: str) -> str:
     # pattern otherwise eats "BLOCK-----" after PRIVATE
     # KEY and the block pattern no longer recognises it.
     out = _PRIVATE_KEY.sub("[redacted private key]", out)
+    # A PuTTY .ppk carries the key as base64 lines under
+    # Private-Lines:, with a Private-MAC beside it; both
+    # leaked whole. Public-Lines stays readable.
+    out = re.sub(
+        r"(?i)(Private-Lines:\s*\d+\r?\n)"
+        r"(?:(?!Private-|Public-)[A-Za-z0-9+/=]+\r?\n?)+",
+        r"\1[redacted]\n", out)
+    out = re.sub(r"(?i)(Private-MAC:\s*)\S+",
+                 r"\1[redacted]", out)
     # Both ssh-keygen passphrases on one line (-P old -N
     # new): the command-anchored pattern consumed the
     # first and stranded the second with no command word
