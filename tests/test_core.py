@@ -1381,5 +1381,26 @@ class TestBareProviderTokens(unittest.TestCase):
             redact("pk_live_abcdefghijklmnopqrstuvwxyz0123"),
             "pk_live_abcdefghijklmnopqrstuvwxyz0123")
 
+    def test_other_kinds_in_known_families_redact(self):
+        # The sibling kinds leaked beside the covered ones:
+        # Tailscale OAuth/SCIM, Doppler service-account and
+        # audit, GitLab CI/feed/incoming-mail, PlanetScale
+        # and Linear OAuth, and a 1Password service-account
+        # token whose ops_ prefix hid its JWT header.
+        for text in (
+                "tailscale tskey-client-k1234567890abcdefghijklmnopqrst",
+                "tailscale tskey-scim-k1234567890abcdefghijklmnopqrstuv",
+                "doppler dp.sa.abcdefghijklmnopqrstuvwxyz0123456789",
+                "doppler dp.audit.abcdefghijklmnopqrstuvwxyz012345",
+                "gitlab glcbt-abcdefghijklmnopqrstuvwxyz",
+                "gitlab gloas-abcdefghijklmnopqrstuvwxyz0123456789abcd",
+                "gitlab glft-abcdefghijklmnopqrstuvwxyz",
+                "gitlab glimt-abcdefghijklmnopqrstuvwxyz",
+                "planetscale pscale_oauth_abcdefghijklmnopqrstuvwxyz",
+                "linear lin_oauth_abcdefghijklmnopqrstuvwxyz0123",
+                "1password ops_eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0."
+                "abcdefghijklmnopqrstuvwxyz0123456789ABCD"):
+            self.assertNotIn(text.split()[-1], redact(text), text)
+
 if __name__ == "__main__":
     unittest.main()

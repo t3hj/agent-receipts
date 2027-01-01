@@ -165,9 +165,10 @@ _SECRET_PATTERNS = [
     # Shopify's other token kinds, GitLab's newer token
     # kinds, Fireworks, RunPod, Sentry and Stytch all
     # leaked bare beside sk-/ghp_.
-    re.compile(r"\b(?:sb_secret_|phx_|lin_api_|ntn_|"
+    re.compile(r"\b(?:sb_secret_|phx_|lin_(?:api|oauth)_|ntn_|"
                r"lsv2_(?:pt|sk)_|pcsk_|glsa_|shp(?:ca|pa|ss)_|"
-               r"gldt-|glrt-|glsoat-|glagent-|fw_|rpa_|"
+               r"gldt-|glrt-|glsoat-|glagent-|glcbt-|gloas-|"
+               r"glft-|glimt-|fw_|rpa_|"
                r"sntrys_|CFPAT-|tvly-|NRAK-)"
                r"[A-Za-z0-9_\-]{8,}\b"),
     re.compile(r"\bsecret_[A-Za-z0-9]{30,}\b"),
@@ -180,10 +181,22 @@ _SECRET_PATTERNS = [
     # all leaked whole beside the prefixes above. A
     # publishable key (pk_live_) stays, like sb_publishable_.
     re.compile(r"\b(?:nfp_|cf(?:ut|at)_|HRKU-|ATCTT3x|"
-               r"tskey-(?:api|auth)-|rnd_|pscale_(?:tkn|pw)_|"
+               r"tskey-(?:api|auth|client|scim)-|rnd_|"
+               r"pscale_(?:tkn|pw|oauth)_|"
                r"tgp_v1_)[A-Za-z0-9_\-]{8,}\b"),
-    re.compile(r"\bdp\.(?:(?:pt|ct|scim)\.|st\.[A-Za-z0-9_\-]+\.)"
+    # The other kinds in those families leaked beside the
+    # ones above: a Tailscale OAuth client secret
+    # (tskey-client-), a Doppler service-account token
+    # (dp.sa.), GitLab's CI/feed/incoming-mail tokens and
+    # a PlanetScale/Linear OAuth token. A 1Password
+    # service-account token is a JWT behind an ops_
+    # prefix, which hid the eyJ header from the JWT
+    # pattern's word boundary and leaked whole.
+    re.compile(r"\bdp\.(?:(?:pt|ct|scim|sa|audit)\.|"
+               r"st\.[A-Za-z0-9_\-]+\.)"
                r"[A-Za-z0-9_\-]{8,}\b"),
+    re.compile(r"\bops_eyJ[A-Za-z0-9_\-]{8,}"
+               r"(?:\.[A-Za-z0-9_\-]{8,}){2}\b"),
     # A Fly.io macaroon carries its scheme as the label:
     # "FlyV1 fm1_..." leaked both halves.
     re.compile(r"\bFlyV1\s+[A-Za-z0-9_\-]{8,}\b"),
