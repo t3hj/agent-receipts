@@ -370,8 +370,13 @@ _CLI_SECRET = re.compile(
     r"\s*(?:is\s+|[:=]\s*))[^\r\n]+"
     # "mnemonic phrase legal winner thank year" carries
     # no separator at all; four-plus lowercase words after
-    # the label is the phrase, not prose about one.
-    r"|(\b(?:mnemonic|seed|recovery|backup) phrase\s+)"
+    # the label is the phrase, not prose about one. The
+    # bare label is the same paste: "mnemonic legal winner
+    # ..." and "seed legal winner ..." leaked whole, while
+    # "mnemonic device helps memory" (three words after the
+    # label) and "seed funding round closed" stay prose.
+    r"|(\b(?:(?:mnemonic|seed|recovery|backup) phrase|"
+    r"mnemonic(?! phrase\b)|seed(?! phrase\b))\s+)"
     r"(?:[a-z]+\s+){3,}[a-z]+(?m:\s*$)"
     # "the secret is ...", "api key is ..." and friends:
     # only the password spelling of the sentence was read.

@@ -1284,5 +1284,19 @@ class TestSentenceAndIdentityLabels(unittest.TestCase):
             self.assertEqual(redact(text), text)
 
 
+class TestBareMnemonicAndSeed(unittest.TestCase):
+    def test_bare_label_phrase_redacts_and_prose_stays(self):
+        # "mnemonic legal winner ..." and "seed legal winner
+        # ..." carry no separator and no word "phrase": the
+        # whole wallet phrase was written to the ledger.
+        for text in (
+                "mnemonic legal winner thank year wave sausage",
+                "seed legal winner thank year wave sausage"):
+            self.assertNotIn("legal winner", redact(text), text)
+        for text in ("the mnemonic device helps memory",
+                     "seed funding round closed"):
+            self.assertEqual(redact(text), text)
+
+
 if __name__ == "__main__":
     unittest.main()
