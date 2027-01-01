@@ -2693,5 +2693,59 @@ class TestRound74Redaction(unittest.TestCase):
             self.assertEqual(redact(prose), prose, prose)
 
 
+class TestRound75Redaction(unittest.TestCase):
+    def test_bracket_label_and_exotic_separator_secrets(self):
+        # A bracketed label heading, the exotic spaced
+        # separators and the percent-encoded space leaked
+        # whole beside their plain twins.
+        secret = "hunter2secret"
+        for text in ("[password] " + secret,
+                     "(password) " + secret,
+                     "{token} " + secret + "value",
+                     "[api key] " + secret + "value",
+                     "password ~ " + secret,
+                     "password # " + secret,
+                     "password * " + secret,
+                     "password + " + secret,
+                     "password & " + secret,
+                     "password % " + secret,
+                     "password ! " + secret,
+                     "password ? " + secret,
+                     "password ^ " + secret,
+                     "password%20" + secret,
+                     "password+" + secret):
+            self.assertNotIn(secret, redact(text), text)
+        for prose in ("(password) reset flow",
+                      "password & token rotation",
+                      "secret * santa list",
+                      "password ~ reset instructions",
+                      "[password] field is required",
+                      "token # rotation"):
+            self.assertEqual(redact(prose), prose, prose)
+
+    def test_adversarial_summaries_redact_in_linear_time(self):
+        # A 20,000-character summary (the cap) of "=",
+        # "a=", brackets or label soup took 10-20 seconds
+        # to redact: the reversed-sentence lookaheads
+        # retried at every offset inside one token, the
+        # emphasis fold rescanned at every "_" and the
+        # webhook userinfo rescanned for an "@" that
+        # never came. verify() on an untrusted ledger
+        # could hang CI on one crafted receipt.
+        import time
+        shapes = ("=" * 20000,
+                  ("a=" * 10000),
+                  "[" * 10000 + "password: hunter2secret"
+                  + "]" * 9990,
+                  ("token secret password api_key "
+                   * 1000)[:20000],
+                  ("https://x/" + "a=" * 10000)[:20000])
+        for text in shapes:
+            start = time.monotonic()
+            redact(text)
+            self.assertLess(time.monotonic() - start, 5,
+                            text[:40])
+
+
 if __name__ == "__main__":
     unittest.main()
